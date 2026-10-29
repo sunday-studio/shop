@@ -14,6 +14,7 @@ import (
 	"shop/internal/hosted/billing"
 	"shop/internal/hosted/control"
 	"shop/internal/hosted/grants"
+	"shop/internal/telemetry"
 )
 
 // HashAdminToken is the hash stored in ADMIN_TOKEN_HASH for an admin token "sa_...".
@@ -256,5 +257,5 @@ func (a *API) AdminHandler(tokenHash string) http.Handler {
 		}
 		a.fail(w, r, control.ErrNotFound)
 	})
-	return a.logged(mux)
+	return telemetry.HTTPServer("admin", a.logged(telemetry.Routes(mux)))
 }

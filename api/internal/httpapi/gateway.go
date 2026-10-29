@@ -12,6 +12,7 @@ import (
 	"shop/internal/apitypes"
 	"shop/internal/ocr"
 	"shop/internal/store"
+	"shop/internal/telemetry"
 	"shop/internal/tenancy"
 	"shop/internal/version"
 )
@@ -62,7 +63,7 @@ func (g *Gateway) Handler() http.Handler {
 		})
 	}
 	root.HandleFunc("/", g.serveTenant)
-	return recoverer(g.Log, logRequests(g.Log, root))
+	return telemetry.HTTPServer("public", recoverer(g.Log, logRequests(g.Log, telemetry.Routes(root))))
 }
 
 // serveDefault answers a public route with the only tenant of single mode.

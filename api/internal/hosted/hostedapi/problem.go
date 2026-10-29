@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"shop/internal/hosted/control"
+	"shop/internal/telemetry"
 )
 
 // problem is the application/problem+json body (contract 7.1).
@@ -164,6 +165,7 @@ func (a *API) fail(w http.ResponseWriter, r *http.Request, err error) {
 	if unexpected {
 		a.Log.Error("request failed", "method", r.Method, "path", r.URL.Path, "err", err)
 	}
+	telemetry.Gate(r.Context(), p.Code, p.Limit) // plan gate / rate limit / limit outcome on the request span and counters
 	writeProblem(w, p, h)
 }
 

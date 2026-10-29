@@ -9,6 +9,7 @@ import (
 	"shop/internal/hosted/billing"
 	"shop/internal/hosted/control"
 	"shop/internal/httpapi"
+	"shop/internal/telemetry"
 	"shop/internal/tenancy"
 )
 
@@ -62,6 +63,8 @@ func (a *API) tenantChain() http.Handler {
 		}
 		ctx := context.WithValue(r.Context(), principalKey, p)
 		r = r.WithContext(ctx)
+		telemetry.PlanState(ctx, p.Plan.State)
+		telemetry.Tenant(ctx, p.HH.ID)
 		if r.URL.Path == "/mcp" || strings.HasPrefix(r.URL.Path, "/mcp/") {
 			a.fail(w, r, &httpErr{Status: http.StatusNotFound, Code: "feature_unavailable", Detail: "MCP is not available on the hosted service.",
 				Extra: func(pr *problem) { pr.Limit = "mcp" }})

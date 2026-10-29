@@ -7,8 +7,11 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"slices"
 	"syscall"
+	"time"
 
+	"shop/internal/telemetry"
 	"shop/internal/version"
 )
 
@@ -40,7 +43,8 @@ client (talks to a running server over HTTP):
 `
 
 func main() {
-	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	base := slog.NewJSONHandler(os.Stdout, nil)
+	log := slog.New(base)
 	if len(os.Args) < 2 {
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)
@@ -48,6 +52,22 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	// Telemetry is off unless SHOP_TELEMETRY=on and an OTLP endpoint is set; only the long-running
+	// commands (serve, backup -schedule) can start it.
+	var tel *telemetry.Telemetry
+	if os.Args[1] == "serve" || (os.Args[1] == "backup" && (slices.Contains(os.Args[2:], "-schedule") || slices.Contains(os.Args[2:], "--schedule"))) {
+		tel = telemetry.Init(ctx, telemetry.ModeSelfHosted, "shop", log)
+		log = slog.New(tel.WrapHandler(base))
+	}
+	exit := func(code int) {
+		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		if err := tel.Shutdown(sctx); err != nil {
+			log.Warn("telemetry did not flush before the deadline", "err", telemetry.Scrub(err.Error()))
+		}
+		cancel()
+		os.Exit(code)
+	}
 
 	args := os.Args[2:]
 	var err error
@@ -80,6 +100,9 @@ func main() {
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
-		os.Exit(1)
+		exit(1)
+	}
+	if tel != nil {
+		exit(0)
 	}
 }

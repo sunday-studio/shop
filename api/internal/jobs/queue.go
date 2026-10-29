@@ -13,6 +13,7 @@ import (
 
 	"shop/internal/store"
 	"shop/internal/store/db"
+	"shop/internal/telemetry"
 )
 
 const (
@@ -68,6 +69,9 @@ func Enqueue(ctx context.Context, qs *db.Queries, kind string, payload any) erro
 	_, err = qs.EnqueueJob(ctx, db.EnqueueJobParams{
 		Kind: kind, Payload: string(b), RunAfter: now, CreatedAt: now, UpdatedAt: now,
 	})
+	if err == nil {
+		telemetry.JobEnqueued(kind)
+	}
 	return err
 }
 
@@ -141,29 +145,46 @@ func (q *Queue) RunOne(ctx context.Context) bool {
 	}
 
 	start := time.Now()
+	var wait time.Duration
+	if t, perr := store.ParseTS(job.RunAfter); perr == nil && start.After(t) {
+		wait = start.Sub(t)
+	}
+	telemetry.JobStarted(job.Kind, wait)
+	ctx, span := telemetry.Start(ctx, "job.run", telemetry.JobAttrs(job.Kind, job.Attempts, wait)...)
 	h, ok := q.handlers[job.Kind]
 	if !ok {
 		err = Permanent(fmt.Errorf("no handler for job kind %q", job.Kind))
 	} else {
 		err = safeRun(ctx, h, []byte(job.Payload))
 	}
+	outcome := "ok"
+	switch {
+	case err == nil:
+	case isPermanent(err) || job.Attempts >= MaxAttempts:
+		outcome = "failed"
+	default:
+		outcome = "retry"
+	}
+	telemetry.JobFinished(job.Kind, outcome, time.Since(start))
+	span.Set(telemetry.Outcome(outcome))
+	span.End(err)
 	log := q.log.With("job", job.ID, "kind", job.Kind, "attempt", job.Attempts, "ms", time.Since(start).Milliseconds())
 
 	// Use a fresh context so bookkeeping survives shutdown mid-job.
 	bg := context.WithoutCancel(ctx)
 	switch {
 	case err == nil:
-		log.Info("job done")
+		log.InfoContext(ctx, "job done")
 		_ = q.q.FinishJob(bg, db.FinishJobParams{UpdatedAt: store.Now(), ID: job.ID})
 	case isPermanent(err) || job.Attempts >= MaxAttempts:
-		log.Error("job failed", "err", err)
+		log.ErrorContext(ctx, "job failed", "err", err)
 		_ = q.q.FailJob(bg, db.FailJobParams{LastError: store.Str(err.Error()), UpdatedAt: store.Now(), ID: job.ID})
 		if ok && h.OnFail != nil {
 			h.OnFail(bg, []byte(job.Payload), err)
 		}
 	default:
 		next := time.Now().Add(q.Backoff(job.Attempts))
-		log.Warn("job retry", "err", err, "run_after", next)
+		log.WarnContext(ctx, "job retry", "err", err, "run_after", next)
 		_ = q.q.RetryJob(bg, db.RetryJobParams{
 			RunAfter: store.TS(next), LastError: store.Str(err.Error()), UpdatedAt: store.Now(), ID: job.ID,
 		})

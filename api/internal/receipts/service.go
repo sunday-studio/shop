@@ -15,7 +15,10 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
+
+	"go.opentelemetry.io/otel/attribute"
 
 	"shop/internal/jobs"
 	"shop/internal/match"
@@ -24,6 +27,7 @@ import (
 	"shop/internal/shopsuggest"
 	"shop/internal/store"
 	"shop/internal/store/db"
+	"shop/internal/telemetry"
 	"shop/internal/translate"
 )
 
@@ -195,11 +199,14 @@ func (s *Service) onJobFail(ctx context.Context, payload []byte, err error) {
 		return
 	}
 	_ = s.q.SetReceiptStatus(ctx, db.SetReceiptStatusParams{Status: "failed", UpdatedAt: store.Now(), ID: p.ReceiptID})
+	telemetry.ReceiptProcessed("failed")
 }
 
 // Process runs OCR (optionally) and the parser for one receipt, then
 // replaces its lines.
-func (s *Service) Process(ctx context.Context, id int64, withOCR bool) error {
+func (s *Service) Process(ctx context.Context, id int64, withOCR bool) (err error) {
+	ctx, span := telemetry.Start(ctx, "receipt.process")
+	defer func() { span.End(err) }()
 	rec, err := s.q.GetReceipt(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return jobs.Permanent(fmt.Errorf("receipt %d: %w", id, ErrNotFound))
@@ -220,13 +227,13 @@ func (s *Service) Process(ctx context.Context, id int64, withOCR bool) error {
 		return jobs.Permanent(fmt.Errorf("%w: %v", errNoOCR, err))
 	}
 
-	parsed := receipt.Parse(res, receipt.Options{Location: s.loc, Now: time.Now()})
+	parsed := s.parse(ctx, res)
 
 	// One retry with the fallback engine when the primary result needs review.
 	if withOCR && s.fallback != nil && len(parsed.Reasons) > 0 {
 		if alt, err := s.recognize(ctx, s.fallback, rec); err != nil {
 			s.log.Warn("fallback ocr failed", "receipt", id, "err", err)
-		} else if p2 := receipt.Parse(alt, receipt.Options{Location: s.loc, Now: time.Now()}); len(p2.Reasons) < len(parsed.Reasons) {
+		} else if p2 := s.parse(ctx, alt); len(p2.Reasons) < len(parsed.Reasons) {
 			res, parsed = alt, p2
 		}
 	}
@@ -238,7 +245,26 @@ func (s *Service) recognize(ctx context.Context, c *ocr.Client, rec db.Receipt) 
 	if err != nil {
 		return ocr.Result{}, jobs.Permanent(err)
 	}
-	return c.Recognize(ctx, filepath.Base(rec.ImagePath), bytes.NewReader(img))
+	peer := "ocr"
+	if c == s.fallback && c != s.ocr {
+		peer = "ocr_fallback"
+	}
+	ctx, span := telemetry.Start(ctx, "receipt.ocr", telemetry.Peer(peer))
+	start := time.Now()
+	res, err := c.Recognize(ctx, filepath.Base(rec.ImagePath), bytes.NewReader(img))
+	telemetry.OCRDone(peer, time.Since(start), err)
+	if err == nil {
+		span.Set(attribute.String(telemetry.KeyOCREngine, telemetry.Label(strings.ToLower(res.Engine))))
+	}
+	span.End(err)
+	return res, err
+}
+
+// parse runs the receipt parser inside its own span.
+func (s *Service) parse(ctx context.Context, res ocr.Result) receipt.Result {
+	_, span := telemetry.Start(ctx, "receipt.parse")
+	defer span.End(nil)
+	return receipt.Parse(res, receipt.Options{Location: s.loc, Now: time.Now()})
 }
 
 func (s *Service) persist(ctx context.Context, rec db.Receipt, res ocr.Result, parsed receipt.Result) error {
@@ -254,13 +280,16 @@ func (s *Service) persist(ctx context.Context, rec db.Receipt, res ocr.Result, p
 
 	// Product matching reads only: done before the write transaction opens. A matcher failure never fails
 	// the receipt; its lines just stay unlinked and unsuggested (the app falls back to live suggestions).
+	_, mspan := telemetry.Start(ctx, "receipt.match")
 	matches, err := s.matchLines(ctx, rec, parsed.Lines)
+	mspan.End(err)
 	if err != nil {
 		s.log.Warn("scan matching", "receipt", rec.ID, "err", err)
 		matches = make([]lineMatch, len(parsed.Lines))
 	}
 
-	return store.InTx(ctx, s.conn, func(q *db.Queries) error {
+	ctx, pspan := telemetry.Start(ctx, "receipt.persist")
+	err = store.InTx(ctx, s.conn, func(q *db.Queries) error {
 		now := store.Now()
 		if err := q.SetReceiptOCR(ctx, db.SetReceiptOCRParams{
 			OcrEngine: store.Str(res.Engine), OcrMs: sql.NullInt64{Int64: res.MS, Valid: true},
@@ -313,6 +342,12 @@ func (s *Service) persist(ctx context.Context, rec db.Receipt, res ocr.Result, p
 			ID:             rec.ID,
 		})
 	})
+	pspan.Set(telemetry.Outcome(status))
+	pspan.End(err)
+	if err == nil {
+		telemetry.ReceiptProcessed(status)
+	}
+	return err
 }
 
 func (s *Service) get(ctx context.Context, id int64) (db.Receipt, error) {

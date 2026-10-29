@@ -12,6 +12,8 @@ import (
 	"net/url"
 	"strconv"
 	"time"
+
+	"shop/internal/telemetry"
 )
 
 const maxBody = 4 << 20 // responses are small; never read more than 4 MiB
@@ -27,7 +29,7 @@ type Options struct {
 
 func (o Options) withDefaults() Options {
 	if o.HTTP == nil {
-		o.HTTP = &http.Client{Timeout: 15 * time.Second}
+		o.HTTP = &http.Client{Timeout: 15 * time.Second, Transport: telemetry.Transport("apple", false, nil)}
 	}
 	// A client that follows redirects would forward the Authorization header; never do that.
 	hc := *o.HTTP

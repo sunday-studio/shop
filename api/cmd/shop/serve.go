@@ -8,9 +8,11 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"path/filepath"
 	"time"
 
 	"shop/internal/autoprod"
+	"shop/internal/backup"
 	"shop/internal/config"
 	"shop/internal/english"
 	"shop/internal/jobs"
@@ -20,6 +22,7 @@ import (
 	"shop/internal/shopping"
 	"shop/internal/stats"
 	"shop/internal/store"
+	"shop/internal/telemetry"
 	"shop/internal/tenancy"
 	"shop/internal/tenantapp"
 	"shop/internal/version"
@@ -104,6 +107,11 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		return err
 	}
 	defer a.close()
+	// The backup runs in its own process; its status file tells how old the last good backup is.
+	telemetry.RegisterBackupSuccess(func() (time.Time, bool) {
+		st, err := backup.ReadStatus(filepath.Join(a.cfg.DataDir, "backup_status.json"))
+		return st.At, err == nil && st.OK
+	})
 
 	srv := &http.Server{
 		Addr:              a.cfg.Addr,

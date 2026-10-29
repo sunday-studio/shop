@@ -16,6 +16,7 @@ import (
 	"shop/internal/hosted/hclock"
 	"shop/internal/hosted/limits"
 	"shop/internal/httpapi"
+	"shop/internal/telemetry"
 	"shop/internal/tenancy"
 	"shop/internal/tenantapp"
 )
@@ -160,7 +161,7 @@ func (a *API) Handler() http.Handler {
 
 	// Everything else is the household's own API behind the tenant chain.
 	mux.Handle("/", a.tenantChain())
-	return mux
+	return telemetry.HTTPServer("public", telemetry.Routes(mux))
 }
 
 // logged recovers from panics and logs the request (the gateway does the same for tenant routes).
@@ -170,12 +171,12 @@ func (a *API) logged(next http.Handler) http.Handler {
 		rec := &statusRec{ResponseWriter: w, status: 200}
 		defer func() {
 			if v := recover(); v != nil {
-				a.Log.Error("panic", "path", r.URL.Path, "panic", v)
+				a.Log.ErrorContext(r.Context(), "panic", "path", r.URL.Path, "panic", v)
 				if !rec.wrote {
 					writeProblem(rec, problem{Status: 500, Code: "internal_error", Detail: "Something went wrong on our side."}, nil)
 				}
 			}
-			a.Log.Info("http", "method", r.Method, "path", logPath(r.URL.Path), "status", rec.status, "ms", time.Since(start).Milliseconds())
+			a.Log.InfoContext(r.Context(), "http", "method", r.Method, "path", logPath(r.URL.Path), "status", rec.status, "ms", time.Since(start).Milliseconds())
 		}()
 		next.ServeHTTP(rec, r)
 	})
@@ -314,6 +315,8 @@ func (a *API) authed(o routeOpts, h func(http.ResponseWriter, *http.Request, *pr
 			return
 		}
 		r = r.WithContext(context.WithValue(r.Context(), principalKey, p))
+		telemetry.PlanState(r.Context(), p.Plan.State)
+		telemetry.Tenant(r.Context(), p.HH.ID)
 		if o.Owner && p.Role != control.RoleOwner {
 			a.fail(w, r, control.ErrNotOwner)
 			return

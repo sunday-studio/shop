@@ -25,6 +25,7 @@ import (
 	_ "modernc.org/sqlite"
 
 	"shop/internal/hosted/hclock"
+	"shop/internal/telemetry"
 )
 
 //go:embed migrations/*.sql
@@ -55,7 +56,7 @@ func Open(path string, clock hclock.Clock) (*Store, error) {
 	dsn := "file:" + path +
 		"?_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)" +
 		"&_pragma=synchronous(NORMAL)&_txlock=immediate"
-	db, err := sql.Open("sqlite", dsn)
+	db, err := telemetry.OpenSQL("sqlite", dsn, "control")
 	if err != nil {
 		return nil, err
 	}

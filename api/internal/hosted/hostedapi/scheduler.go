@@ -12,6 +12,7 @@ import (
 
 	"shop/internal/hosted/control"
 	"shop/internal/hosted/lifecycle"
+	"shop/internal/telemetry"
 	"shop/internal/tenancy"
 )
 
@@ -64,6 +65,13 @@ func (s *Scheduler) RunOnce(ctx context.Context) (ran bool, err error) {
 		return false, nil
 	}
 	defer s.mu.Unlock()
+	ctx, span := telemetry.Start(ctx, "scheduler.run")
+	defer func() {
+		if ran {
+			span.End(err)
+			telemetry.RunDone("scheduler", err)
+		}
+	}()
 	if s.holder == "" {
 		s.holder = control.NewUUID()
 	}
@@ -87,16 +95,23 @@ func (s *Scheduler) RunOnce(ctx context.Context) (ran bool, err error) {
 			s.log().Info("lifecycle", "actions", len(rep.Actions))
 		}
 	}
+	_, sp := telemetry.Start(ctx, "scheduler.cleanup", telemetry.Step("cleanup_exports"))
 	_, err = s.API.CleanupExports(ctx)
+	sp.End(err)
 	keep(err)
+	_, sp = telemetry.Start(ctx, "scheduler.cleanup", telemetry.Step("purge_idempotency"))
 	_, err = st.PurgeIdempotent(ctx, st.Now().Add(-s.API.Cfg.IdempotencyTTL))
+	sp.End(err)
 	keep(err)
 	every := s.RecountEvery
 	if every <= 0 {
 		every = 4
 	}
 	if s.runs%every == 1 || every == 1 {
-		keep(s.API.RecountStorage(ctx))
+		_, sp := telemetry.Start(ctx, "scheduler.recount_storage")
+		rerr := s.API.RecountStorage(ctx)
+		sp.End(rerr)
+		keep(rerr)
 	}
 	return true, first
 }

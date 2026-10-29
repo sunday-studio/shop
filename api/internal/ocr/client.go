@@ -14,6 +14,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"shop/internal/telemetry"
 )
 
 type Line struct {
@@ -47,7 +49,7 @@ func New(baseURL string) *Client { return NewWithTimeout(baseURL, 120*time.Secon
 func NewWithTimeout(baseURL string, timeout time.Duration) *Client {
 	return &Client{
 		baseURL: strings.TrimRight(baseURL, "/"),
-		http:    &http.Client{Timeout: timeout},
+		http:    &http.Client{Timeout: timeout, Transport: telemetry.Transport("ocr", true, nil)}, // trace context goes to our own sidecar only
 	}
 }
 

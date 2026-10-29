@@ -132,6 +132,7 @@ func New(d Deps) *mcp.Server {
 		Description: "All shops"}, s.shopsResource)
 	srv.AddResource(&mcp.Resource{URI: "shop://categories", Name: "categories", MIMEType: "application/json",
 		Description: "Product categories"}, s.categoriesResource)
+	srv.AddReceivingMiddleware(telemetryMiddleware())
 	return srv
 }
 

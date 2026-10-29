@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"shop/internal/match"
+	"shop/internal/telemetry"
 )
 
 var (
@@ -100,7 +101,7 @@ const (
 )
 
 func New(token, dir string) *Cache {
-	return &Cache{token: token, dir: dir, base: "https://img.logo.dev", http: &http.Client{Timeout: 10 * time.Second},
+	return &Cache{token: token, dir: dir, base: "https://img.logo.dev", http: &http.Client{Timeout: 10 * time.Second, Transport: telemetry.Transport("logos", false, nil)},
 		misses: map[string]time.Time{}}
 }
 

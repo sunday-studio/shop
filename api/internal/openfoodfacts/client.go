@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"shop/internal/telemetry"
 )
 
 var ErrNotFound = errors.New("not on open food facts")
@@ -62,7 +64,7 @@ func New(userAgent string) *Client {
 	return &Client{
 		base:      "https://world.openfoodfacts.org",
 		userAgent: userAgent,
-		http:      &http.Client{Timeout: 10 * time.Second},
+		http:      &http.Client{Timeout: 10 * time.Second, Transport: telemetry.Transport("openfoodfacts", false, nil)},
 		negative:  map[string]time.Time{},
 	}
 }

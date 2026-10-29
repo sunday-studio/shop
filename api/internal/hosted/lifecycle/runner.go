@@ -18,6 +18,7 @@ import (
 
 	"shop/internal/hosted/billing"
 	"shop/internal/hosted/control"
+	"shop/internal/telemetry"
 )
 
 // Reconciler re-reads an account's subscriptions from Apple (billing.Service satisfies it).
@@ -142,7 +143,13 @@ func (r *run) add(kind, subject, detail string) {
 
 // Run executes all jobs once at the store's current time. It never returns early for a problem
 // with one household: that becomes an "error" action and the run carries on.
-func (rn *Runner) Run(ctx context.Context, opts Options) (Report, error) {
+func (rn *Runner) Run(ctx context.Context, opts Options) (rep Report, err error) {
+	ctx, span := telemetry.Start(ctx, "lifecycle.run")
+	defer func() {
+		span.Set(telemetry.Count(len(rep.Actions)))
+		span.End(err)
+		telemetry.RunDone("lifecycle", err)
+	}()
 	if rn.Log == nil {
 		rn.Log = slog.Default()
 	}

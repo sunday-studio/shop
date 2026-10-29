@@ -14,6 +14,7 @@ import (
 	_ "modernc.org/sqlite"
 
 	"shop/internal/migrations"
+	"shop/internal/telemetry"
 )
 
 // Open opens (creating if needed) the SQLite database at path with the
@@ -32,7 +33,7 @@ func Open(path string) (*sql.DB, error) {
 		"&_pragma=temp_store(MEMORY)" +
 		"&_pragma=mmap_size(268435456)" +
 		"&_txlock=immediate"
-	db, err := sql.Open("sqlite", dsn)
+	db, err := telemetry.OpenSQL("sqlite", dsn, "household") // plain sql.Open unless telemetry is on
 	if err != nil {
 		return nil, err
 	}

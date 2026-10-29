@@ -19,6 +19,7 @@ import (
 	"shop/internal/backup"
 	"shop/internal/config"
 	"shop/internal/store"
+	"shop/internal/telemetry"
 )
 
 // The hosted data layout is the control database (SHOP_CONTROL_DB) plus one folder per household
@@ -67,9 +68,19 @@ func backupPathsFromEnv() (backupPaths, error) {
 }
 
 // backupSet makes one backup set. It never touches the live files except to read them.
-func backupSet(ctx context.Context, p backupPaths, now time.Time) setStatus {
+func backupSet(ctx context.Context, p backupPaths, now time.Time) (st setStatus) {
+	ctx, span := telemetry.Start(ctx, "backup.run")
+	defer func() {
+		var err error
+		if !st.OK {
+			err = errors.New(st.Error)
+		}
+		span.Set(telemetry.Count(st.Households))
+		span.End(err)
+		telemetry.BackupDone(st.OK)
+	}()
 	start := time.Now()
-	st := setStatus{At: now.UTC(), AtUnix: now.Unix()}
+	st = setStatus{At: now.UTC(), AtUnix: now.Unix()}
 	err := func() error {
 		if fi, err := os.Stat(p.BackupDir); err != nil || !fi.IsDir() {
 			return fmt.Errorf("backup directory not available: %s (is the volume mounted?)", p.BackupDir)

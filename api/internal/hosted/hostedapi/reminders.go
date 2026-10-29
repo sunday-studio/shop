@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"shop/internal/hosted/lifecycle"
+	"shop/internal/telemetry"
 )
 
 // LogSink writes reminders to the log (the default consumer).
@@ -47,7 +48,7 @@ func (s WebhookSink) Emit(ctx context.Context, r lifecycle.Reminder) error {
 	}
 	c := s.Client
 	if c == nil {
-		c = &http.Client{Timeout: 15 * time.Second}
+		c = &http.Client{Timeout: 15 * time.Second, Transport: telemetry.Transport("webhook", false, nil)}
 	}
 	resp, err := c.Do(req)
 	if err != nil {

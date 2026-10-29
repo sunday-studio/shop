@@ -28,6 +28,7 @@ import (
 	"shop/internal/stats"
 	"shop/internal/store"
 	"shop/internal/store/db"
+	"shop/internal/telemetry"
 	"shop/internal/version"
 )
 
@@ -80,7 +81,7 @@ func New(d Deps) *Server {
 
 // Handler is the complete handler of a single-household server: routes, request log, panic recovery.
 func (s *Server) Handler() http.Handler {
-	return s.recoverer(s.logRequests(s.Inner()))
+	return telemetry.HTTPServer("public", s.recoverer(s.logRequests(s.Inner())))
 }
 
 // Inner is the routes of this server without the request log and panic recovery. A gateway that
@@ -223,8 +224,8 @@ func (s *Server) Inner() http.Handler {
 	root.HandleFunc("GET /v1/billing/plan-states", hostedOnly)
 	root.HandleFunc("POST /v1/billing/apple/notifications", hostedOnly)
 	root.HandleFunc("GET /v1/household/invites/{code}", hostedOnly)
-	root.Handle("/", s.requireToken(api))
-	return root
+	root.Handle("/", s.requireToken(telemetry.Routes(api)))
+	return telemetry.Routes(root)
 }
 
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {

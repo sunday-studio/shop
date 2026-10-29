@@ -43,7 +43,7 @@ func logRequests(log *slog.Logger, next http.Handler) http.Handler {
 		if r.URL.Path == "/healthz" && rec.status == http.StatusOK {
 			return // docker healthchecks would flood the log
 		}
-		log.Info("http",
+		log.InfoContext(r.Context(), "http",
 			"method", r.Method,
 			"path", r.URL.Path,
 			"status", rec.status,
@@ -55,7 +55,7 @@ func recoverer(log *slog.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
 			if v := recover(); v != nil {
-				log.Error("panic", "path", r.URL.Path, "panic", v)
+				log.ErrorContext(r.Context(), "panic", "path", r.URL.Path, "panic", v)
 				writeProblem(w, http.StatusInternalServerError, "internal error", "")
 			}
 		}()

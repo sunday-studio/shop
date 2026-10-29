@@ -60,6 +60,7 @@ type fakeOCR struct {
 	fail  atomic.Bool
 	rows  atomic.Value // []string, "left|right"
 	calls atomic.Int32
+	tp    atomic.Value // traceparent header of the last /ocr request
 }
 
 func newFakeOCR() *fakeOCR {
@@ -72,6 +73,7 @@ func newFakeOCR() *fakeOCR {
 			return
 		}
 		f.calls.Add(1)
+		f.tp.Store(r.Header.Get("traceparent"))
 		if f.fail.Load() {
 			http.Error(w, "boom", http.StatusInternalServerError)
 			return

@@ -22,6 +22,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"shop/internal/telemetry"
 )
 
 const (
@@ -60,7 +62,10 @@ func Run(ctx context.Context, o Options) Status {
 	}
 	start := o.Now()
 	st := Status{At: start.UTC()}
+	ctx, span := telemetry.Start(ctx, "backup.run")
 	err := run(ctx, o, &st)
+	span.End(err)
+	telemetry.BackupDone(err == nil)
 	st.DurationMS = time.Since(start).Milliseconds()
 	st.OK = err == nil
 	if err != nil {
