@@ -192,6 +192,90 @@ On start, the API applies any new database migrations. If there are migrations t
 - `GET /healthz` (no auth) reports `db`, `ocr`, `jobs` (pending/failed), `storage` (DB size) and `backup`.
 - `GET /version` (no auth) reports the build and schema version.
 
+## Telemetry
+
+Telemetry shows how the server behaves: how long requests take, how long receipts wait in the queue and spend in the text reader, whether the last backup is recent, where an error happened. It uses OpenTelemetry, an open standard, so you can send it to anything that understands it (Grafana, Honeycomb, Jaeger, Tempo and many others).
+
+**It is off.** A server sends nothing anywhere until you switch it on **and** give it an address. With telemetry off, no telemetry code runs, no connection is opened and nothing is stored.
+
+### What is collected
+
+- **Requests.** The method, the route in its general form (`/v1/receipts/{id}`, never the real address), the status, how long it took and how big the upload was. On the hosted service also the plan state and which plan limit or rate limit refused a request.
+- **Background work.** For each receipt: how long it waited in the queue, the text reading, parsing, matching and saving, and how it ended (`ok`, `needs_review`, `failed`). The number of jobs waiting. Backup runs and how old the last good one is. The hosted scheduler and clean-up runs.
+- **Calls to other services.** That a call to the text reader, Open Food Facts, logo.dev or (hosted) Apple was made, how long it took and whether it worked. Never the address, never what was asked.
+- **Assistant (MCP) calls.** The name of the tool and how long it took, not what was asked or answered.
+- **Database.** That a query ran and which kind (`select`, `insert`...). The text of the query is left out unless you set `SHOP_TELEMETRY_SQL=sanitised`, and then it has every value removed.
+- **The Go runtime** (memory, goroutines), open database connections, and on the hosted service the number of open household databases and households per plan state.
+- **Logs** (only with `SHOP_TELEMETRY_LOGS=on`): the level and the fixed message, plus a few numbers (status, milliseconds, attempt). Every log line of the server, exported or not, gets a `trace_id` while it belongs to a request or job, so you can jump from a log line to its trace.
+
+### What is never collected
+
+Receipt text and photos, line text, product names, shop names, barcodes, email addresses, Apple ids, API tokens, invite codes, IP addresses, file names and image paths. These have no place in the list of things Shop is able to send: a fixed list of attribute names (`internal/telemetry/allowlist.go`) is applied to every trace, metric and log just before it leaves, so anything else is removed, and values that look like an email address, an IP address, a barcode, a token or a file name are removed even under an allowed name. Error messages are cleaned first (addresses, quoted text, numbers and paths are replaced). Tests check this on a full receipt upload and read.
+
+A household is not identified at all on a self-hosted server. On the hosted service it appears only as a short salted hash (`SHOP_TELEMETRY_TENANT`), and not on metrics unless you ask for it (`SHOP_TELEMETRY_TENANT_METRICS`).
+
+### Turn it on, and look at it
+
+You need a place to send it. For a look on your own machine, the telemetry overlay starts an OpenTelemetry Collector and Grafana, which listens on `127.0.0.1` only:
+
+```bash
+# 1. send to the local Collector, record every request while you look (the default is 10 percent)
+printf 'SHOP_TELEMETRY_SAMPLE=1\n' >> deploy/.env
+# 2. start the stack with the overlay
+docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.telemetry.yml --profile telemetry --profile lgtm up -d
+# 3. open Grafana (user admin, password admin; change it), then Explore > Tempo (traces), Prometheus (metrics), Loki (logs)
+open http://127.0.0.1:3000
+```
+
+To send it to a service instead, edit `deploy/telemetry/collector.yaml` (there are commented examples for Grafana Cloud, Honeycomb, Jaeger and Tempo, and any OTLP backend), keep the secret in `deploy/.env`, and start only the Collector: `docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.telemetry.yml --profile telemetry up -d`. Without the overlay, point Shop at any OTLP endpoint yourself:
+
+```bash
+SHOP_TELEMETRY=on
+OTEL_EXPORTER_OTLP_ENDPOINT=https://otlp.example.com
+OTEL_EXPORTER_OTLP_HEADERS=authorization=Basic%20...   # secrets stay in .env, Shop never logs them
+```
+
+On the hosted server kit, set `HOSTED_TELEMETRY=1` in `deploy/hosted/.env`: `compose.sh` then adds the same overlay and starts the Collector, and nothing else about the kit changes.
+
+### Turn it off
+
+Remove `SHOP_TELEMETRY` (or set `SHOP_TELEMETRY=off`, or `OTEL_SDK_DISABLED=true`) and restart the API: `docker compose -f deploy/docker-compose.yml up -d --remove-orphans` (without the overlay file). The data already sent stays in your backend; the local Grafana keeps it in the `telemetry-data` volume until you remove it.
+
+Telemetry can never slow the server down or stop it: it is sent in the background in batches with a small queue and short time-outs, and when the Collector is unreachable the data is dropped. At shutdown the server waits at most five seconds to hand over what is left.
+
+### All settings
+
+Everything is an environment variable (pass them through `deploy/.env`); there is no file or flag. A wrong value never stops the server: it logs one warning at start-up and the default is used. Secrets (headers, the salt) are never logged.
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `SHOP_TELEMETRY` | off | `on` switches telemetry on. It also needs an OTLP endpoint (below). |
+| `SHOP_TELEMETRY_SAMPLE` | `0.1` | Share of new traces that are recorded: `0.25`, `1`, or `25%`. A trace that was started elsewhere is followed. |
+| `SHOP_TELEMETRY_SQL` | `off` | `sanitised` adds the text of each query with its values removed to database spans. |
+| `SHOP_TELEMETRY_TENANT` | `off` (hosted: `hash`) | `hash` marks spans with a short salted hash of the household. `off` leaves the household out. |
+| `SHOP_TELEMETRY_TENANT_SALT` | random per start | Secret for that hash. Set it to keep the hash the same across restarts. |
+| `SHOP_TELEMETRY_TENANT_METRICS` | `off` | `on` also puts the hash on metrics (one series per household: only for small servers). |
+| `SHOP_TELEMETRY_LOGS` | `off` | `on` also exports log lines over OTLP (allowed fields only). |
+| `OTEL_SDK_DISABLED` | unset | `true` turns telemetry off whatever else is set. |
+| `OTEL_SERVICE_NAME` | `shop` / `shop-hosted` | Service name in your backend. |
+| `OTEL_RESOURCE_ATTRIBUTES` | version, commit, `deployment.environment.name=production`, mode | Extra `key=value,key=value` attributes of the service, for example `deployment.environment.name=staging`. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | unset | Where to send, `http://` or `https://`. Without it (or a per-signal one) nothing is sent. |
+| `OTEL_EXPORTER_OTLP_PROTOCOL` | `http/protobuf` | `grpc` or `http/protobuf`. |
+| `OTEL_EXPORTER_OTLP_HEADERS` | unset | Headers such as `authorization=...`. |
+| `OTEL_EXPORTER_OTLP_TIMEOUT` | 5000 (ms) | How long one send may take. |
+| `OTEL_EXPORTER_OTLP_INSECURE` | unset | `true` for plain gRPC without TLS (a `http://` endpoint does the same). |
+| `OTEL_EXPORTER_OTLP_{TRACES,METRICS,LOGS}_{ENDPOINT,PROTOCOL,HEADERS,TIMEOUT}` | unset | The same, for one signal only. |
+| `OTEL_{TRACES,METRICS,LOGS}_EXPORTER` | `otlp` | `none` turns that signal off. |
+| `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG` | parent based, ratio 0.1 | The standard sampler setting (`always_on`, `always_off`, `traceidratio`, `parentbased_*`). `SHOP_TELEMETRY_SAMPLE` wins. |
+| `OTEL_METRIC_EXPORT_INTERVAL` | 60000 (ms) | How often metrics are sent. |
+| `OTEL_BSP_MAX_QUEUE_SIZE`, `OTEL_BSP_MAX_EXPORT_BATCH_SIZE`, `OTEL_BSP_SCHEDULE_DELAY`, `OTEL_BSP_EXPORT_TIMEOUT` | 2048, 512, 5000, 5000 | The standard batch settings for traces. |
+
+The overlay and the Collector are configured with `GRAFANA_PORT` (default 3000), `GRAFANA_ADMIN_PASSWORD`, `LGTM_MEM_LIMIT` and the variables named in the commented examples of `deploy/telemetry/collector.yaml`.
+
+To keep every failed request even though only 10 percent of requests are recorded, set `SHOP_TELEMETRY_SAMPLE=1` and enable the commented `tail_sampling` block in `deploy/telemetry/collector.yaml`.
+
+`make telemetry-check` proves the whole path on your machine: it starts a throwaway stack (its own project `shop-telemetry-test`, port 18510, never your live one), uploads a receipt and checks that the Collector got traces, metrics and logs for it and none of the receipt's text, names, token or paths.
+
 ## Tokens (assistant, scripts)
 
 ```bash

@@ -6,7 +6,7 @@
 
 A self-hosted grocery receipt tracker. Photograph a receipt, and Shop reads it on your own machine and shows what you spend, which shop is cheapest, and what got more expensive.
 
-Built for Dutch receipts (Albert Heijn, Dirk and similar). Nothing leaves your server except two optional lookups: Open Food Facts for barcodes and logo.dev for shop logos.
+Built for Dutch receipts (Albert Heijn, Dirk and similar). Nothing leaves your server except two optional lookups: Open Food Facts for barcodes and logo.dev for shop logos. (Optional telemetry for whoever runs the server is off by default and goes only to an address the operator sets, never with receipt text or names; see [docs/operations.md](docs/operations.md#telemetry).)
 
 <a href="https://shop.casprine.com/guide/">
   <picture>
