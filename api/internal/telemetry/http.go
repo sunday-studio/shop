@@ -78,6 +78,10 @@ func HTTPServer(listener string, next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		if r.URL.Path == "/healthz" || r.URL.Path == "/version" { // container health probes: not worth a trace
+			next.ServeHTTP(w, r)
+			return
+		}
 		ctx := r.Context()
 		if _, nested := ctx.Value(routeKey{}).(*routeState); nested {
 			next.ServeHTTP(w, r)

@@ -93,6 +93,7 @@ func TestIsolationEveryRouteIsInTheMatrix(t *testing.T) {
 // stateAllow lists package-level variables that look like shared state but hold no tenant data.
 var stateAllow = map[string]string{
 	"match.accentStrippers": "sync.Pool of scratch buffers; holds no data between calls",
+	"telemetry.current":     "the process's telemetry setup (exporters, instruments); holds no household data: household identity only ever enters as a salted hash",
 }
 
 type globalVar struct {
@@ -297,6 +298,9 @@ func TestIsolationNoProcessGlobals(t *testing.T) {
 		}
 		if f.path == "../../internal/backup/backup.go" {
 			continue // IntegrityCheck opens the snapshot file it is given, read-only
+		}
+		if f.path == "../../internal/telemetry/http.go" {
+			continue // OpenSQL is store.Open's and control.Open's opener: plain sql.Open, or the same with tracing
 		}
 		ast.Inspect(f.file, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)

@@ -146,7 +146,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	defer stop()
 	telemetry.RegisterBackupSuccess(func() (time.Time, bool) { return backupSuccess(cfg.BackupDir) })
 	telemetry.RegisterTenantsOpen(func() int64 { return int64(s.Prov.Open()) })
-	telemetry.RegisterPlanStates(func(c context.Context) map[string]int64 { return planStateCounts(c, s.Store) })
+	telemetry.RegisterPlanStates(planStateCounter(s.Store))
 	fair := s.RT.Scheduler(&hostedapi.SchedulerView{Provider: s.Prov, API: s.API}, cfg.App.Workers)
 	done := make(chan struct{}, 3)
 	go func() { fair.Run(bg); done <- struct{}{} }()

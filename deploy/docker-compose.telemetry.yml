@@ -1,0 +1,80 @@
+# OPTIONAL telemetry overlay. Nothing in the normal stack uses it: without this file Shop sends
+# nothing anywhere. Adding it is the opt-in. It does three things:
+#   1. turns telemetry on in the api (and backup) containers, pointed at the OpenTelemetry Collector below;
+#   2. adds the Collector (otel-collector, profile "telemetry") with the config in deploy/telemetry/;
+#   3. adds the Grafana all-in-one viewer (lgtm, profile "lgtm") for LOCAL use only: Grafana is
+#      published on 127.0.0.1 and nowhere else.
+#
+# Home stack (project "shop"):
+#   docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.telemetry.yml --profile telemetry --profile lgtm up -d
+#   then open http://127.0.0.1:3000  (Grafana, user admin / password admin: change it on first login)
+# Turn it off again (stack stays up, telemetry stops):
+#   docker compose -f deploy/docker-compose.yml up -d --remove-orphans     (without this file)
+#
+# Hosted kit (project "shop-hosted"): set HOSTED_TELEMETRY=1 in deploy/hosted/.env (or the shell); the
+# wrapper deploy/hosted/compose.sh then adds this file and starts the Collector (profile "telemetry").
+# Point deploy/telemetry/collector.yaml at your backend (Grafana Cloud, Honeycomb, ...) and remove the lgtm
+# exporter. Without HOSTED_TELEMETRY the kit is unchanged.
+#
+# Everything is configured by environment variables (deploy/.env or deploy/hosted/.env), see
+# docs/operations.md, "Telemetry". Defaults below only set what is needed to reach the Collector; any
+# variable you set yourself wins.
+#
+# The relative paths resolve against the FIRST compose file's folder, so the config folder is a variable:
+# the home stack uses ./telemetry, the hosted wrapper sets TELEMETRY_DIR to an absolute path.
+
+x-telemetry-on: &telemetry-on
+  SHOP_TELEMETRY: ${SHOP_TELEMETRY:-on}
+  OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4318}
+  OTEL_EXPORTER_OTLP_PROTOCOL: ${OTEL_EXPORTER_OTLP_PROTOCOL:-http/protobuf}
+  SHOP_TELEMETRY_LOGS: ${SHOP_TELEMETRY_LOGS:-on}
+  OTEL_METRIC_EXPORT_INTERVAL: ${OTEL_METRIC_EXPORT_INTERVAL:-15000}
+
+services:
+  api:
+    environment:
+      <<: *telemetry-on
+  backup:
+    environment:
+      <<: *telemetry-on
+
+  otel-collector:
+    profiles: ["telemetry"]
+    image: otel/opentelemetry-collector-contrib:0.163.2
+    restart: unless-stopped
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - "${TELEMETRY_DIR:-./telemetry}/collector.yaml:/etc/otelcol/config.yaml:ro"
+    environment:
+      # Used by the commented examples in collector.yaml; empty unless you set them in your .env.
+      GRAFANA_CLOUD_OTLP_ENDPOINT: ${GRAFANA_CLOUD_OTLP_ENDPOINT:-}
+      GRAFANA_CLOUD_AUTH: ${GRAFANA_CLOUD_AUTH:-}
+      HONEYCOMB_API_KEY: ${HONEYCOMB_API_KEY:-}
+      OTLP_BACKEND_ENDPOINT: ${OTLP_BACKEND_ENDPOINT:-}
+      OTLP_BACKEND_HEADERS_AUTH: ${OTLP_BACKEND_HEADERS_AUTH:-}
+    mem_limit: 256m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      api:
+        condition: service_started
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  lgtm:
+    profiles: ["lgtm"]
+    image: grafana/otel-lgtm:0.38.1
+    restart: unless-stopped
+    ports: ["127.0.0.1:${GRAFANA_PORT:-3000}:3000"]
+    volumes:
+      - "telemetry-data:/data"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+    mem_limit: ${LGTM_MEM_LIMIT:-1536m}
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+volumes:
+  telemetry-data: {}

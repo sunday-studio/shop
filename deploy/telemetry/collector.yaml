@@ -1,0 +1,145 @@
+# OpenTelemetry Collector (contrib) for Shop. Started by deploy/docker-compose.telemetry.yml.
+#
+# Shop sends OTLP/HTTP to this Collector on port 4318 of the compose network; nothing is published on
+# the host. By default the Collector
+#   - limits its own memory, batches, and drops anything that is not on Shop's attribute list again
+#     (a second lock behind the one inside Shop),
+#   - prints a short summary of what it receives (debug exporter, see `docker compose logs otel-collector`),
+#   - forwards everything to the local Grafana viewer (the `lgtm` service) for traces, metrics and logs.
+# To send somewhere else, replace `otlphttp/lgtm` in the three pipelines at the bottom with one of the
+# commented exporters below and start only the Collector (no --profile lgtm)
+#
+# Errors are always interesting and 90 percent of OK traces are not: Shop samples 10 percent of new traces
+# (SHOP_TELEMETRY_SAMPLE). To keep every failed request as well, set SHOP_TELEMETRY_SAMPLE=1 and enable the
+# commented tail_sampling processor below (keeps all errors and slow traces, 10 percent of the rest).
+
+receivers:
+  otlp:
+    protocols:
+      http: { endpoint: 0.0.0.0:4318 }
+      grpc: { endpoint: 0.0.0.0:4317 }
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 180
+    spike_limit_mib: 40
+  batch:
+    timeout: 5s
+    send_batch_size: 512
+  # Defence in depth: only these attribute keys pass for spans and logs. Anything else, and any value that
+  # looks like an email address or an IPv4 address, is removed.
+  redaction:
+    allow_all_keys: false
+    allowed_keys:
+      - http.request.method
+      - http.route
+      - http.response.status_code
+      - http.request.body.size
+      - shop.status_class
+      - shop.mode
+      - shop.listener
+      - shop.plan_state
+      - shop.gate
+      - shop.limit
+      - shop.tenant
+      - shop.peer
+      - shop.outcome
+      - shop.job.kind
+      - shop.job.attempt
+      - shop.job.wait_ms
+      - shop.receipt.status
+      - shop.ocr.engine
+      - shop.mcp.tool
+      - shop.step
+      - shop.count
+      - db.system.name
+      - db.operation.name
+      - db.query.text
+      - error.type
+      - exception.type
+      - method
+      - status
+      - ms
+      - kind
+      - attempt
+      - count
+      - schema_version
+      - mode
+      - version
+      - job
+      - trace_id
+      - span_id
+      # resource attributes Shop sets (service identity); redaction applies to them as well
+      - service.name
+      - service.version
+      - vcs.ref.head.revision
+      - deployment.environment.name
+      - telemetry.sdk.language
+      - telemetry.sdk.name
+      - telemetry.sdk.version
+    blocked_values:
+      - '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
+      - '\b\d{1,3}(\.\d{1,3}){3}\b'
+    summary: info
+  # Keep every error and every slow trace, 10 percent of the rest. Needs SHOP_TELEMETRY_SAMPLE=1.
+  # tail_sampling:
+  #   decision_wait: 10s
+  #   policies:
+  #     - { name: errors, type: status_code, status_code: { status_codes: [ERROR] } }
+  #     - { name: slow, type: latency, latency: { threshold_ms: 2000 } }
+  #     - { name: some, type: probabilistic, probabilistic: { sampling_percentage: 10 } }
+
+exporters:
+  debug:
+    verbosity: basic
+
+  # Local Grafana viewer (service `lgtm` in the same overlay).
+  otlphttp/lgtm:
+    endpoint: http://lgtm:4318
+    tls: { insecure: true }
+    retry_on_failure: { enabled: true, max_elapsed_time: 60s }
+    sending_queue: { enabled: true, queue_size: 200 }
+
+  # --- Examples. Uncomment ONE, put its secret in deploy/.env (never in this file), and use it in the pipelines.
+  #
+  # Grafana Cloud (Connections > OpenTelemetry > OTLP): the endpoint looks like https://otlp-gateway-prod-eu-west-0.grafana.net/otlp,
+  # GRAFANA_CLOUD_AUTH is the base64 of "instance-id:token".
+  # otlphttp/grafanacloud:
+  #   endpoint: ${env:GRAFANA_CLOUD_OTLP_ENDPOINT}
+  #   headers: { Authorization: "Basic ${env:GRAFANA_CLOUD_AUTH}" }
+  #
+  # Honeycomb
+  # otlphttp/honeycomb:
+  #   endpoint: https://api.eu1.honeycomb.io      # api.honeycomb.io for the US region
+  #   headers: { x-honeycomb-team: "${env:HONEYCOMB_API_KEY}" }
+  #
+  # Jaeger (traces only; Jaeger v2 takes OTLP on 4317) or Tempo
+  # otlp/jaeger:
+  #   endpoint: jaeger:4317
+  #   tls: { insecure: true }
+  # otlp/tempo:
+  #   endpoint: tempo:4317
+  #   tls: { insecure: true }
+  #
+  # Any OTLP/HTTP backend (SigNoz, Uptrace, Elastic, a vendor's OTLP endpoint)
+  # otlphttp/backend:
+  #   endpoint: ${env:OTLP_BACKEND_ENDPOINT}
+  #   headers: { Authorization: "${env:OTLP_BACKEND_HEADERS_AUTH}" }
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, redaction, batch]      # with tail sampling: [memory_limiter, redaction, tail_sampling, batch]
+      exporters: [debug, otlphttp/lgtm]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [debug, otlphttp/lgtm]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, redaction, batch]
+      exporters: [debug, otlphttp/lgtm]
+  telemetry:
+    logs: { level: info }
