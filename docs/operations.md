@@ -194,7 +194,7 @@ On start, the API applies any new database migrations. If there are migrations t
 
 ## Telemetry
 
-Telemetry shows how the server behaves: how long requests take, how long receipts wait in the queue and spend in the text reader, whether the last backup is recent, where an error happened. It uses OpenTelemetry, an open standard, so you can send it to anything that understands it (Grafana, Honeycomb, Jaeger, Tempo and many others).
+Telemetry shows how the server behaves: how long requests take, how long receipts wait in the queue and spend in the text reader, whether the last backup is recent, where an error happened. It uses OpenTelemetry, an open standard, so you can send it to any OTLP backend or collector you already run.
 
 **It is off.** A server sends nothing anywhere until you switch it on **and** give it an address. With telemetry off, no telemetry code runs, no connection is opened and nothing is stored.
 
@@ -214,34 +214,23 @@ Receipt text and photos, line text, product names, shop names, barcodes, email a
 
 A household is not identified at all on a self-hosted server. On the hosted service it appears only as a short salted hash (`SHOP_TELEMETRY_TENANT`), and not on metrics unless you ask for it (`SHOP_TELEMETRY_TENANT_METRICS`).
 
-### Turn it on, and look at it
+### Turn it on
 
-You need a place to send it. For a look on your own machine, the telemetry overlay starts an OpenTelemetry Collector and Grafana, which listens on `127.0.0.1` only:
-
-```bash
-# 1. send to the local Collector, record every request while you look (the default is 10 percent)
-printf 'SHOP_TELEMETRY_SAMPLE=1\n' >> deploy/.env
-# 2. start the stack with the overlay
-docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.telemetry.yml --profile telemetry --profile lgtm up -d
-# 3. open Grafana (user admin, password admin; change it), then Explore > Tempo (traces), Prometheus (metrics), Loki (logs)
-open http://127.0.0.1:3000
-```
-
-To send it to a service instead, edit `deploy/telemetry/collector.yaml` (there are commented examples for Grafana Cloud, Honeycomb, Jaeger and Tempo, and any OTLP backend), keep the secret in `deploy/.env`, and start only the Collector: `docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.telemetry.yml --profile telemetry up -d`. Without the overlay, point Shop at any OTLP endpoint yourself:
+Point Shop at your own OTLP backend or collector with environment variables (in `deploy/.env`, or `deploy/hosted/.env` on the hosted kit):
 
 ```bash
 SHOP_TELEMETRY=on
 OTEL_EXPORTER_OTLP_ENDPOINT=https://otlp.example.com
-OTEL_EXPORTER_OTLP_HEADERS=authorization=Basic%20...   # secrets stay in .env, Shop never logs them
+OTEL_EXPORTER_OTLP_HEADERS=authorization=Basic%20...   # optional; secrets stay in .env, Shop never logs them
 ```
 
-On the hosted server kit, set `HOSTED_TELEMETRY=1` in `deploy/hosted/.env`: `compose.sh` then adds the same overlay and starts the Collector, and nothing else about the kit changes.
+Then restart the API. Shop sends traces, metrics and (with `SHOP_TELEMETRY_LOGS=on`) logs there; nothing else is started.
 
 ### Turn it off
 
-Remove `SHOP_TELEMETRY` (or set `SHOP_TELEMETRY=off`, or `OTEL_SDK_DISABLED=true`) and restart the API: `docker compose -f deploy/docker-compose.yml up -d --remove-orphans` (without the overlay file). The data already sent stays in your backend; the local Grafana keeps it in the `telemetry-data` volume until you remove it.
+Remove `SHOP_TELEMETRY` (or set `SHOP_TELEMETRY=off`, or `OTEL_SDK_DISABLED=true`) and restart the API: `docker compose -f deploy/docker-compose.yml up -d --remove-orphans`. The data already sent stays in your backend.
 
-Telemetry can never slow the server down or stop it: it is sent in the background in batches with a small queue and short time-outs, and when the Collector is unreachable the data is dropped. At shutdown the server waits at most five seconds to hand over what is left.
+Telemetry can never slow the server down or stop it: it is sent in the background in batches with a small queue and short time-outs, and when the endpoint is unreachable the data is dropped. At shutdown the server waits at most five seconds to hand over what is left.
 
 ### All settings
 
@@ -269,12 +258,6 @@ Everything is an environment variable (pass them through `deploy/.env`); there i
 | `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG` | parent based, ratio 0.1 | The standard sampler setting (`always_on`, `always_off`, `traceidratio`, `parentbased_*`). `SHOP_TELEMETRY_SAMPLE` wins. |
 | `OTEL_METRIC_EXPORT_INTERVAL` | 60000 (ms) | How often metrics are sent. |
 | `OTEL_BSP_MAX_QUEUE_SIZE`, `OTEL_BSP_MAX_EXPORT_BATCH_SIZE`, `OTEL_BSP_SCHEDULE_DELAY`, `OTEL_BSP_EXPORT_TIMEOUT` | 2048, 512, 5000, 5000 | The standard batch settings for traces. |
-
-The overlay and the Collector are configured with `GRAFANA_PORT` (default 3000), `GRAFANA_ADMIN_PASSWORD`, `LGTM_MEM_LIMIT` and the variables named in the commented examples of `deploy/telemetry/collector.yaml`.
-
-To keep every failed request even though only 10 percent of requests are recorded, set `SHOP_TELEMETRY_SAMPLE=1` and enable the commented `tail_sampling` block in `deploy/telemetry/collector.yaml`.
-
-`make telemetry-check` proves the whole path on your machine: it starts a throwaway stack (its own project `shop-telemetry-test`, port 18510, never your live one), uploads a receipt and checks that the Collector got traces, metrics and logs for it and none of the receipt's text, names, token or paths.
 
 ## Tokens (assistant, scripts)
 

@@ -28,15 +28,6 @@ done
 
 ENV_FILE="${HOSTED_ENV_FILE:-$HERE/.env}"
 [ -f "$ENV_FILE" ] || { echo "compose.sh: $ENV_FILE not found; copy .env.example to .env and fill it in" >&2; exit 66; }
-# Optional telemetry (OpenTelemetry Collector), off unless HOSTED_TELEMETRY=1 is set in the shell or in .env.
-# It adds ../docker-compose.telemetry.yml and the "telemetry" profile; the project and the other files stay
-# fixed. See docs/operations.md, "Telemetry".
-telemetry="${HOSTED_TELEMETRY:-$(sed -n 's/^HOSTED_TELEMETRY=//p' "$ENV_FILE" | tail -n 1)}"
 files=(-f "$HERE/docker-compose.yml")
-if [ "$telemetry" = 1 ] || [ "$telemetry" = on ]; then
-  export TELEMETRY_DIR="$HERE/../telemetry"
-  export COMPOSE_PROFILES="${COMPOSE_PROFILES:+$COMPOSE_PROFILES,}telemetry"
-  files+=(-f "$HERE/../docker-compose.telemetry.yml")
-fi
 cd "$HERE"
 exec docker compose -p "$PROJECT" --env-file "$ENV_FILE" "${files[@]}" "$@"
