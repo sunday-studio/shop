@@ -151,7 +151,7 @@ func TestLinkingLearnsAliases(t *testing.T) {
 	ah, lidl := e.shop("AH"), e.shop("Lidl")
 	milk := e.product(map[string]any{"name": "Halfvolle melk", "brand": "AH"})
 
-	rows := []string{"01-10-2026|", "AH HALFV MELK|1,29", "KAAS|4,99", "TOTAAL|6,28"}
+	rows := []string{daysAgo(5) + "|", "AH HALFV MELK|1,29", "KAAS|4,99", "TOTAAL|6,28"}
 	r1 := e.receipt(ah.Id, 1, rows...)
 	lines := *r1.Lines
 	if lines[0].ProductId != nil {
@@ -163,7 +163,7 @@ func TestLinkingLearnsAliases(t *testing.T) {
 	}
 
 	// A second, unprocessed-yet-unlinked receipt with the same text.
-	r2 := e.receipt(ah.Id, 2, "02-10-2026|", "AH HALFV MELK|1,29", "TOTAAL|1,29")
+	r2 := e.receipt(ah.Id, 2, daysAgo(4)+"|", "AH HALFV MELK|1,29", "TOTAAL|1,29")
 
 	// Recent unmatched lines for the product rank the milk lines first.
 	um := decodeAs[[]apitypes.UnmatchedLine](t, e.do("GET", fmt.Sprintf("/v1/products/%d/unmatched-lines?days=30", milk.Id), nil))
@@ -183,7 +183,7 @@ func TestLinkingLearnsAliases(t *testing.T) {
 	}
 
 	// New receipts at the same shop auto-link; other shops don't.
-	r3 := e.receipt(ah.Id, 3, "03-10-2026|", "AH HALFV MELK|1,35", "TOTAAL|1,35")
+	r3 := e.receipt(ah.Id, 3, daysAgo(3)+"|", "AH HALFV MELK|1,35", "TOTAAL|1,35")
 	if (*r3.Lines)[0].ProductId == nil {
 		t.Error("new AH receipt should auto-link via alias")
 	}
@@ -192,7 +192,7 @@ func TestLinkingLearnsAliases(t *testing.T) {
 	}
 	// The alias is the AH shop's, but the identical text scores 1.0 against the catalogue, which is what
 	// the confirm step would link too: the scan links it now (by score, not by alias).
-	r4 := e.receipt(lidl.Id, 4, "03-10-2026|", "AH HALFV MELK|1,35", "TOTAAL|1,35")
+	r4 := e.receipt(lidl.Id, 4, daysAgo(3)+"|", "AH HALFV MELK|1,35", "TOTAAL|1,35")
 	if l := (*r4.Lines)[0]; l.ProductId == nil || l.MatchedBy == nil || *l.MatchedBy != apitypes.ReceiptLineMatchedByScore {
 		t.Errorf("Lidl receipt: %+v", l)
 	}
@@ -205,7 +205,7 @@ func TestLinkingLearnsAliases(t *testing.T) {
 	if rec := e.do("DELETE", fmt.Sprintf("/v1/aliases/%d", aliases[0].Id), nil); rec.Code != 204 {
 		t.Fatalf("delete alias: %d", rec.Code)
 	}
-	r5 := e.receipt(ah.Id, 5, "04-10-2026|", "AH HALFV MELK|1,35", "TOTAAL|1,35")
+	r5 := e.receipt(ah.Id, 5, daysAgo(2)+"|", "AH HALFV MELK|1,35", "TOTAAL|1,35")
 	if (*r5.Lines)[0].ProductId != nil {
 		t.Error("deleted alias must stop auto-linking")
 	}
