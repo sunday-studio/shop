@@ -172,6 +172,9 @@ At the end of each milestone I hand you a list of new/changed files, which Previ
 
 **You check:** the audit list; a week of daily use without a crash.
 
+### Voice lists (after iM10)
+- Say a list in the List tab: on-device speech and language model, review before adding, spoken groupings become checklists. See [VOICE-LISTS.md](VOICE-LISTS.md) for the design, privacy note and the real-device checklist.
+
 **Total ≈ 19 focused days.**
 
 ---

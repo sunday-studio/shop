@@ -15,6 +15,7 @@ The Xcode project is committed: open `ios/Shop/Shop.xcodeproj`. Requires **Xcode
 |---|---|
 | `UIAppFonts` (Fonts provided by application) | `GTAmerica-Regular.otf`, `GTAmerica-Medium.otf`, `GTAmerica-Bold.otf`, `GTAmericaMono-Regular.otf`, `GTAmericaMono-Medium.otf` |
 | `NSCameraUsageDescription` | Scan receipts and product barcodes. |
+| `NSMicrophoneUsageDescription` | Shop listens when you tap the microphone to turn what you say into list items. Speech is processed on your iPhone. |
 | `NSPhotoLibraryUsageDescription` | Pick a photo of a receipt or product. |
 | `NSLocalNetworkUsageDescription` | Connect to your Shop server on this network. |
 | `NSAppTransportSecurity` → `NSAllowsLocalNetworking` | YES (LAN, `.local`, IP addresses over http). Already in the project: `ios/Shop/Config/ATS.plist` is merged into the generated Info.plist (`INFOPLIST_FILE`, with `GENERATE_INFOPLIST_FILE = YES`), because a dictionary can't be set with `INFOPLIST_KEY_` build settings. |
