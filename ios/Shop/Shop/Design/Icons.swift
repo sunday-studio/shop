@@ -63,6 +63,8 @@ enum Icon: String, CaseIterable {
     case sparkle = "sparkles"
     case flash = "bolt"
     case flashOff = "bolt.slash"
+    case mic = "mic"
+    case micFill = "mic.fill"
 }
 
 extension Image {

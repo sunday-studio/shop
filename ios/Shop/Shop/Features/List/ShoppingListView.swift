@@ -17,7 +17,10 @@ struct ShoppingListView: View {
             LargeTitleHeader(title: "List", detail: summary) { listMenu }
                 .shopListRow()
 
-            FieldButton(title: "Add an item") { openAdd() }
+            HStack(spacing: Space.m) {
+                FieldButton(title: "Add an item") { openAdd() }
+                IconButton(icon: .mic, label: "Add by voice", size: Size.search, glyph: 17, foreground: Palette.ink2, haptic: .light) { openVoice() }
+            }
                 .padding(.horizontal, Space.edge)
                 .padding(.top, Space.lx)
                 .shopListRow()
@@ -202,6 +205,7 @@ struct ShoppingListView: View {
             collapsed: collapsed,
             onToggle: { withAnimation(Motion.collapse) { collapseOverrides[group.id] = !collapsed } },
             onAdd: { app.trays.present("group-add-\(group.id)") { AddItemTray(groupId: group.id, groupName: group.name) } },
+            onVoice: { app.trays.present("group-voice-\(group.id)") { VoiceListTray(groupId: group.id, groupName: group.name) } },
             onRename: { app.trays.present("group-rename") { RenameGroupTray(group: group) } },
             onSaveTemplate: { app.trays.present("group-template") { SaveTemplateTray(group: group) } },
             onArchive: { archive(group) },
@@ -430,6 +434,10 @@ struct ShoppingListView: View {
             checkWatch(item) { withAnimation(Motion.collapse) { list.setChecked(item, true) } }
             await list.sync()
         }
+    }
+
+    private func openVoice() {
+        app.trays.present("voice-list") { VoiceListTray() }
     }
 
     private func openAdd() {

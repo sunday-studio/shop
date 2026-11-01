@@ -239,21 +239,34 @@ final class ShoppingListStore {
         return Array(Set(names)).sorted()
     }
 
+    /// One line of a new checklist: plain text, or a product with a quantity and note.
+    struct GroupLine: Sendable, Hashable {
+        var text: String
+        var productId: Int64? = nil
+        var qty: Double? = nil
+        var note: String? = nil
+    }
+
     /// New checklist with its lines, made at once (works offline). Returns the (temporary) group id.
     @discardableResult
     func createGroup(name: String, lines: [String]) -> Int64 {
+        createGroup(name: name, entries: lines.map { GroupLine(text: $0) })
+    }
+
+    @discardableResult
+    func createGroup(name: String, entries: [GroupLine]) -> Int64 {
         let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let tempGroup = nextTempId()
         let nextSort = (groups.map(\.sort).max() ?? 0) + 1
         var tempIds: [Int64] = []
         var inputs: [ListItemInput] = []
-        for line in lines {
-            let text = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        for entry in entries {
+            let text = entry.text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty else { continue }
             let tempItem = nextTempId()
             tempIds.append(tempItem)
-            inputs.append(ListItemInput(text: text))
-            items.insert(ListItem(id: tempItem, text: text, productId: nil, productName: nil, qty: nil, note: nil, checkedAt: nil, createdAt: .now, cheapest: nil, groupId: tempGroup), at: 0)
+            inputs.append(ListItemInput(text: text, productId: entry.productId, qty: entry.qty, note: entry.note))
+            items.insert(ListItem(id: tempItem, text: text, productId: entry.productId, productName: catalog.product(entry.productId)?.name, qty: entry.qty, note: entry.note, checkedAt: nil, createdAt: .now, cheapest: nil, groupId: tempGroup), at: 0)
         }
         groups.append(ListGroup(id: tempGroup, name: cleanName, kind: "checklist", source: "user", sort: nextSort, createdAt: .now, updatedAt: .now))
         var op = ListOp(kind: .addGroup, itemId: tempGroup)

@@ -4,7 +4,7 @@ import Foundation
 /// added from the product search. Deterministic on purpose: the speech model never chooses products.
 ///
 /// An item is linked only when the match is unambiguous: a single exact name (or English name) match,
-/// or a single search result. Anything weaker stays free text with up to three candidates to pick from.
+/// never a partial one ("chicken" is not "chicken breast"). Anything weaker stays free text with up to three candidates to pick from.
 @MainActor
 struct DraftLinker {
     /// Returns products for a query, best first (the catalog search, or a fake in tests).
@@ -36,8 +36,6 @@ struct DraftLinker {
         }
         if exact.count == 1 {
             item.productId = exact[0].id
-        } else if exact.isEmpty, results.count == 1 {
-            item.productId = results[0].id
         } else {
             let pool = exact.isEmpty ? results : exact
             item.candidates = pool.prefix(maxCandidates).map { DraftCandidate(productId: $0.id, name: $0.nameEn ?? $0.name) }

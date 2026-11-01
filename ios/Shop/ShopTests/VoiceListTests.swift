@@ -130,9 +130,11 @@ final class DraftLinkerTests: XCTestCase {
         XCTAssertEqual(l2.link(DraftItem(text: "Bananas")).productId, nil, "search for the plural finds nothing, so it stays free text")
     }
 
-    func testSingleSearchResultLinks() {
-        let l = linker([product(3, "Scotch bonnet pepper")])
-        XCTAssertEqual(l.link(DraftItem(text: "Scotch bonnet")).productId, 3)
+    func testASinglePartialMatchIsOfferedNotLinked() {
+        let l = linker([product(3, "Chicken breast")])
+        let item = l.link(DraftItem(text: "Chicken"))
+        XCTAssertNil(item.productId, "chicken is not chicken breast")
+        XCTAssertEqual(item.candidates.map(\.productId), [3])
     }
 
     func testAmbiguousStaysFreeTextWithCandidates() {
@@ -156,5 +158,97 @@ final class DraftLinkerTests: XCTestCase {
         let out = l.link(d)
         XCTAssertEqual(out.looseItems[0].productId, 1)
         XCTAssertEqual(out.groups[0].items[0].productId, 1)
+    }
+}
+
+@MainActor
+final class VoiceListSessionTests: XCTestCase {
+    private func session(_ capture: FakeSpeechCapture, group: Int64? = nil) -> VoiceListSession {
+        VoiceListSession(capture: capture, linker: DraftLinker { _ in [] }, targetGroupId: group)
+    }
+
+    /// Lets the listening task deliver the scripted phrases.
+    private func settle() async { for _ in 0..<5 { await Task.yield() } }
+
+    func testSpeakReviewAndCommitCreatesGroupsAndLooseItems() async {
+        let s = session(FakeSpeechCapture(phrases: ["Milk, two kilos of chicken.", "For the BBQ: buns and burgers."]))
+        await s.start()
+        XCTAssertEqual(s.phase, .listening)
+        await settle()
+        await s.finish()
+        XCTAssertEqual(s.phase, .review)
+        XCTAssertEqual(s.draft.looseItems.map(\.text), ["Milk", "Chicken"])
+        XCTAssertEqual(s.draft.groups.map(\.name), ["BBQ"])
+
+        let (store, _) = makeListStore { _ in throw URLError(.notConnectedToInternet) }
+        XCTAssertEqual(s.commit(to: store), 4)
+        XCTAssertEqual(store.groups.map(\.name), ["BBQ"])
+        XCTAssertEqual(store.items.count, 4)
+        XCTAssertEqual(store.items.filter { $0.groupId == nil }.map(\.text).sorted(), ["Chicken", "Milk"])
+        XCTAssertEqual(store.items.first { $0.text == "Chicken" }?.note, "2 kg")
+        XCTAssertEqual(store.items.filter { $0.groupId != nil }.count, 2)
+        XCTAssertEqual(s.phase, .idle)
+    }
+
+    func testNothingIsWrittenBeforeCommit() async {
+        let s = session(FakeSpeechCapture(phrases: ["milk and eggs"]))
+        await s.start(); await settle(); await s.finish()
+        let (store, _) = makeListStore { _ in throw URLError(.notConnectedToInternet) }
+        XCTAssertTrue(store.items.isEmpty)
+        s.removeItem(s.draft.looseItems[0].id)
+        s.cancel()
+        XCTAssertTrue(store.items.isEmpty)
+    }
+
+    func testRemovingAnItemBeforeCommitLeavesItOut() async {
+        let s = session(FakeSpeechCapture(phrases: ["milk, eggs and bread"]))
+        await s.start(); await settle(); await s.finish()
+        s.removeItem(s.draft.looseItems[1].id)
+        let (store, _) = makeListStore { _ in throw URLError(.notConnectedToInternet) }
+        XCTAssertEqual(s.commit(to: store), 2)
+        XCTAssertEqual(store.items.map(\.text).sorted(), ["Bread", "Milk"])
+    }
+
+    func testInsideAGroupEverythingGoesToThatGroup() async {
+        let s = session(FakeSpeechCapture(phrases: ["buns. For the party: cups"]), group: 42)
+        await s.start(); await settle(); await s.finish()
+        let (store, _) = makeListStore { _ in throw URLError(.notConnectedToInternet) }
+        s.commit(to: store)
+        XCTAssertTrue(store.groups.isEmpty)
+        XCTAssertEqual(Set(store.items.map(\.text)), ["Buns", "Cups"])
+        XCTAssertTrue(store.items.allSatisfy { $0.groupId == 42 })
+    }
+
+    func testMicrophoneDeniedOffersSettings() async {
+        let s = session(FakeSpeechCapture(phrases: [], failure: .microphoneDenied))
+        await s.start()
+        guard case .failed(_, let canOpenSettings) = s.phase else { return XCTFail("expected failed, got \(s.phase)") }
+        XCTAssertTrue(canOpenSettings)
+    }
+
+    func testSilenceFailsWithoutOpeningTheReview() async {
+        let s = session(FakeSpeechCapture(phrases: []))
+        await s.start()
+        await s.finish()
+        guard case .failed(_, let canOpenSettings) = s.phase else { return XCTFail("expected failed, got \(s.phase)") }
+        XCTAssertFalse(canOpenSettings)
+    }
+
+    func testCancelStopsTheMicrophone() async {
+        let capture = FakeSpeechCapture(phrases: ["milk"])
+        let s = session(capture)
+        await s.start()
+        s.cancel()
+        await settle()
+        XCTAssertTrue(capture.stopped)
+        XCTAssertEqual(s.phase, .idle)
+    }
+
+    func testUnitGoesInTheNoteAndBareCountStaysAQuantity() {
+        XCTAssertEqual(VoiceListSession.line(DraftItem(text: "Rice", qty: 500, unit: "g")).note, "500 g")
+        XCTAssertNil(VoiceListSession.line(DraftItem(text: "Rice", qty: 500, unit: "g")).qty)
+        let apples = VoiceListSession.line(DraftItem(text: "Apples", qty: 3, note: "green"))
+        XCTAssertEqual(apples.qty, 3)
+        XCTAssertEqual(apples.note, "green")
     }
 }

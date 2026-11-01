@@ -11,6 +11,7 @@ struct GroupHeaderRow: View {
     let collapsed: Bool
     let onToggle: () -> Void
     let onAdd: () -> Void
+    let onVoice: () -> Void
     let onRename: () -> Void
     let onSaveTemplate: () -> Void
     let onArchive: () -> Void
@@ -55,6 +56,7 @@ struct GroupHeaderRow: View {
 
                 IconButton(icon: .plus, label: "Add to \(group.name)", size: 32, glyph: 14, action: onAdd)
                 Menu {
+                    Button("Say items", systemImage: "mic", action: onVoice)
                     Button("Rename", systemImage: "pencil", action: onRename)
                     Button("Save as template", systemImage: "square.on.square", action: onSaveTemplate)
                     Button("Archive", systemImage: "archivebox", action: onArchive)
