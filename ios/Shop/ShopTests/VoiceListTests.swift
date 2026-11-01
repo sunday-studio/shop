@@ -252,3 +252,93 @@ final class VoiceListSessionTests: XCTestCase {
         XCTAssertEqual(apples.note, "green")
     }
 }
+
+private func item(_ name: String, _ qty: Double? = nil, _ unit: String? = nil, _ note: String? = nil) -> GeneratedItem {
+    GeneratedItem(name: name, quantity: qty, unit: unit, note: note)
+}
+
+final class OnDeviceListParserTests: XCTestCase {
+    private func parser(_ result: @escaping @Sendable (String, String?) throws -> GeneratedDraft) -> OnDeviceListParser {
+        OnDeviceListParser(generate: { try result($0, $1) })
+    }
+
+    func testMapsGroupsLooseItemsAndQuantities() async throws {
+        let p = parser { _, _ in
+            GeneratedDraft(
+                groups: [GeneratedGroup(name: "bbq", items: [item("buns"), item("burgers", 8)])],
+                looseItems: [item("chicken", 2, "kg", "free range")])
+        }
+        let d = try await p.parse("two kilos of chicken free range for the bbq buns and 8 burgers")
+        XCTAssertEqual(d.groups.map(\.name), ["Bbq"])
+        XCTAssertEqual(d.groups[0].items.map(\.text), ["Buns", "Burgers"])
+        XCTAssertEqual(d.groups[0].items[1].qty, 8)
+        XCTAssertEqual(d.looseItems[0].text, "Chicken")
+        XCTAssertEqual(d.looseItems[0].unit, "kg")
+        XCTAssertEqual(d.looseItems[0].note, "free range")
+    }
+
+    func testItemsTheSpeakerDidNotSayAreDropped() async throws {
+        let p = parser { _, _ in GeneratedDraft(groups: [], looseItems: [item("milk"), item("butter"), item("bananas")]) }
+        let d = try await p.parse("milk and banana")
+        XCTAssertEqual(d.looseItems.map(\.text), ["Milk", "Bananas"], "butter was invented; banana/bananas is a plural variant")
+    }
+
+    func testDozenBecomesTwelveAndUnitWithoutQuantityIsDropped() async throws {
+        let p = parser { _, _ in GeneratedDraft(groups: [], looseItems: [item("eggs", 2, "dozen"), item("rice", nil, "kg")]) }
+        let d = try await p.parse("two dozen eggs and rice")
+        XCTAssertEqual(d.looseItems[0].qty, 24)
+        XCTAssertNil(d.looseItems[0].unit)
+        XCTAssertNil(d.looseItems[1].unit)
+    }
+
+    func testLongDictationIsChunkedAndGroupsMerge() async throws {
+        let calls = Calls()
+        let p = OnDeviceListParser(generate: { text, continuing in
+            await calls.record(continuing)
+            return text.contains("buns")
+                ? GeneratedDraft(groups: [GeneratedGroup(name: "BBQ", items: [GeneratedItem(name: "buns", quantity: nil, unit: nil, note: nil)])], looseItems: [])
+                : GeneratedDraft(groups: [GeneratedGroup(name: "bbq", items: [GeneratedItem(name: "charcoal", quantity: nil, unit: nil, note: nil)])], looseItems: [])
+        }, maxChunkCharacters: 40)
+        let d = try await p.parse("For the BBQ we need buns and more. Then also some charcoal for the grill.")
+        XCTAssertEqual(d.groups.count, 1)
+        XCTAssertEqual(d.groups[0].items.map(\.text), ["Buns", "Charcoal"])
+        let seen = await calls.values
+        XCTAssertEqual(seen, [nil, "BBQ"], "the second chunk is told which grouping was in progress")
+    }
+
+    func testChunkingKeepsShortTranscriptsWhole() {
+        XCTAssertEqual(OnDeviceListParser.chunks(of: "milk and eggs", maxCharacters: 700), ["milk and eggs"])
+        XCTAssertTrue(OnDeviceListParser.chunks(of: "   ", maxCharacters: 700).isEmpty)
+    }
+
+    /// Runs the real model; skipped on machines without Apple Intelligence (simulator hosts, CI).
+    func testRealModelStructuresASpokenList() async throws {
+        try XCTSkipUnless(OnDeviceListParser.isAvailable, "the on-device model isn't available here")
+        let d: VoiceListDraft
+        do {
+            d = try await OnDeviceListParser().parse("Milk, two kilos of chicken, and for the BBQ buns and burgers")
+        } catch {
+            // Reported "available" but generation fails: the model assets aren't installed (e.g. a simulator host).
+            throw XCTSkip("the on-device model can't generate here: \(error.localizedDescription)")
+        }
+        XCTAssertEqual(d.groups.map { $0.name.lowercased() }, ["bbq"])
+        XCTAssertEqual(d.groups.first?.items.map { $0.text.lowercased() }.sorted(), ["buns", "burgers"])
+        XCTAssertTrue(d.looseItems.contains { $0.text.lowercased() == "milk" })
+        XCTAssertEqual(d.looseItems.first { $0.text.lowercased() == "chicken" }?.qty, 2)
+    }
+
+    func testFallbackUsedWhenTheModelThrowsOrFindsNothing() async throws {
+        struct Boom: Error {}
+        let throwing = FallbackListParser(primary: parser { _, _ in throw Boom() }, fallback: RuleBasedListParser())
+        let a = try await throwing.parse("milk and eggs")
+        XCTAssertEqual(a.looseItems.map(\.text), ["Milk", "Eggs"])
+        let empty = FallbackListParser(primary: parser { _, _ in GeneratedDraft(groups: [], looseItems: []) }, fallback: RuleBasedListParser())
+        let b = try await empty.parse("bread")
+        XCTAssertEqual(b.looseItems.map(\.text), ["Bread"])
+    }
+}
+
+private actor Calls {
+    private(set) var values: [String?] = []
+    func record(_ v: String?) { values.append(v) }
+}

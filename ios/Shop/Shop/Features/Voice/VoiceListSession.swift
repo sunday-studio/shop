@@ -23,7 +23,7 @@ final class VoiceListSession {
     @ObservationIgnored private let linker: DraftLinker
     @ObservationIgnored private var listening: Task<Void, Never>?
 
-    init(capture: SpeechCapturing, parser: ListDraftParser = RuleBasedListParser(), linker: DraftLinker, targetGroupId: Int64? = nil) {
+    init(capture: SpeechCapturing, parser: ListDraftParser = ListDraftParsers.preferred(), linker: DraftLinker, targetGroupId: Int64? = nil) {
         self.capture = capture
         self.parser = parser
         self.linker = linker
