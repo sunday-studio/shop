@@ -17,7 +17,7 @@ import (
 // T is a running in-memory telemetry setup.
 type T struct {
 	T *telemetry.Telemetry
-	// Spans holds the spans AFTER the allowlist filter (what a collector would receive).
+	// Spans holds the spans AFTER the allowlist filter (what an OTLP endpoint would receive).
 	Spans *tracetest.InMemoryExporter
 	// Raw holds the spans exactly as the instrumentation produced them, before the filter.
 	Raw    *tracetest.InMemoryExporter

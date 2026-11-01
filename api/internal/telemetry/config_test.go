@@ -33,7 +33,7 @@ func TestOffByDefault(t *testing.T) {
 		"switch off":             env("SHOP_TELEMETRY", "off", "OTEL_EXPORTER_OTLP_ENDPOINT", "http://c:4318"),
 		"sdk disabled":           env("SHOP_TELEMETRY", "on", "OTEL_SDK_DISABLED", "true", "OTEL_EXPORTER_OTLP_ENDPOINT", "http://c:4318"),
 		"all exporters none":     env("SHOP_TELEMETRY", "on", "OTEL_EXPORTER_OTLP_ENDPOINT", "http://c:4318", "OTEL_TRACES_EXPORTER", "none", "OTEL_METRICS_EXPORTER", "none", "OTEL_LOGS_EXPORTER", "none"),
-		"endpoint is not a URL":  env("SHOP_TELEMETRY", "on", "OTEL_EXPORTER_OTLP_ENDPOINT", "collector:4317"),
+		"endpoint is not a URL":  env("SHOP_TELEMETRY", "on", "OTEL_EXPORTER_OTLP_ENDPOINT", "otlp-host:4317"),
 		"switch is gibberish":    env("SHOP_TELEMETRY", "maybe", "OTEL_EXPORTER_OTLP_ENDPOINT", "http://c:4318"),
 		"unsupported exporter":   env("SHOP_TELEMETRY", "on", "OTEL_EXPORTER_OTLP_ENDPOINT", "http://c:4318", "OTEL_TRACES_EXPORTER", "jaeger", "OTEL_METRICS_EXPORTER", "prometheus", "OTEL_LOGS_EXPORTER", "none"),
 	} {

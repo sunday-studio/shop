@@ -3,7 +3,7 @@
 // It is OFF by default. It starts only when SHOP_TELEMETRY=on and an OTLP endpoint is set through the
 // standard OTEL_EXPORTER_OTLP_* variables; until then no exporter, goroutine or connection exists and
 // every helper in this package is a cheap no-op. It never blocks a request: exporters are batched with
-// bounded queues and timeouts, and a collector that is down only means lost telemetry.
+// bounded queues and timeouts, and an endpoint that is down only means lost telemetry.
 //
 // What may leave the process is decided in allowlist.go and enforced by wrapping every exporter.
 package telemetry
