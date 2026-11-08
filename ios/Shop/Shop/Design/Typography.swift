@@ -19,27 +19,33 @@ import UIKit
 // buttons, chips and tabs use Regular or Medium. Numbers are tabular everywhere.
 
 enum ShopFont {
-    static let regular = "GTAmericaTrial-Rg"
-    static let medium = "GTAmericaTrial-Md"
-    static let bold = "GTAmericaTrial-Bd"
+    /// Inter (SIL Open Font License, free to ship in a paid app) is the app face. `-font-gt` launches with the
+    /// GT America trial files for a side-by-side look; they are a trial licence and must not ship.
+    static let useInter = !ProcessInfo.processInfo.arguments.contains("-font-gt")
+
+    static let regular = useInter ? "Inter-Regular" : "GTAmericaTrial-Rg"
+    static let medium = useInter ? "Inter-Medium" : "GTAmericaTrial-Md"
+    static let bold = useInter ? "Inter-Bold" : "GTAmericaTrial-Bd"
+    /// With Inter, raw receipt text and barcodes use the system monospaced face (see `TypeStyle.font`).
     static let monoRegular = "GTAmericaMonoTrial-Rg"
     static let monoMedium = "GTAmericaMonoTrial-Md"
 
-    static let files = [
-        "GTAmerica-Regular", "GTAmerica-Medium", "GTAmerica-Bold",
-        "GTAmericaMono-Regular", "GTAmericaMono-Medium",
+    static let files: [(name: String, ext: String)] = [
+        ("Inter-Regular", "ttf"), ("Inter-Medium", "ttf"), ("Inter-SemiBold", "ttf"), ("Inter-Bold", "ttf"),
+        ("GTAmerica-Regular", "otf"), ("GTAmerica-Medium", "otf"), ("GTAmerica-Bold", "otf"),
+        ("GTAmericaMono-Regular", "otf"), ("GTAmericaMono-Medium", "otf"),
     ]
 
     static func register() {
         for file in files {
-            guard let url = Bundle.main.url(forResource: file, withExtension: "otf")
-                ?? Bundle.main.url(forResource: file, withExtension: "otf", subdirectory: "Fonts")
+            guard let url = Bundle.main.url(forResource: file.name, withExtension: file.ext)
+                ?? Bundle.main.url(forResource: file.name, withExtension: file.ext, subdirectory: "Fonts")
             else { continue }
             CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
         }
         #if DEBUG
-        for name in [regular, medium, bold, monoRegular, monoMedium] where UIFont(name: name, size: 12) == nil {
-            print("⚠️ Font \(name) is not registered. Check the .otf files are in the app target.")
+        for name in [regular, medium, bold] where UIFont(name: name, size: 12) == nil {
+            print("⚠️ Font \(name) is not registered. Check the font files are in the app target.")
         }
         #endif
     }
@@ -65,7 +71,13 @@ struct TypeStyle: Sendable {
         }
     }
 
-    var font: Font { .custom(fontName, size: size, relativeTo: relativeTo) }
+    var font: Font {
+        if ShopFont.useInter, face == .monoRegular || face == .monoMedium {
+            let base = UIFont.monospacedSystemFont(ofSize: size, weight: face == .monoMedium ? .medium : .regular)
+            return Font(UIFontMetrics(forTextStyle: relativeTo.uiTextStyle).scaledFont(for: base))
+        }
+        return .custom(fontName, size: size, relativeTo: relativeTo)
+    }
     var tracking: CGFloat { trackingEm * size }
 
     func sized(_ newSize: CGFloat) -> TypeStyle {
@@ -107,6 +119,7 @@ extension TypeStyle {
     /// `.monospacedDigit()` does nothing. The design canvas gets tabular figures by taking the digits
     /// 0 to 9 from GT America Mono; this does the same: digit runs use the mono face at the same size.
     var digitFont: Font {
+        if ShopFont.useInter { return font.monospacedDigit() }
         let name: String
         switch face {
         case .regular: name = ShopFont.monoRegular
@@ -129,6 +142,13 @@ extension TypeStyle {
     /// Building the attributed string costs about 25 us, and a screen asks for the same few
     /// hundred strings every time it redraws; see `TextCache`.
     private func buildText(_ string: String) -> Text {
+        // Inter has real tabular figures (the `tnum` feature), so digits need no second face.
+        if ShopFont.useInter {
+            var whole = AttributedString(string)
+            whole.font = digitFont
+            whole.tracking = tracking
+            return Text(whole)
+        }
         var out = AttributedString()
         var run = ""
         var runIsDigit = false
@@ -199,5 +219,24 @@ private final class TextCache: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         if storage.count > 3000 { storage.removeAll(keepingCapacity: true) }
         storage[key] = text
+    }
+}
+
+
+private extension Font.TextStyle {
+    var uiTextStyle: UIFont.TextStyle {
+        switch self {
+        case .largeTitle: .largeTitle
+        case .title: .title1
+        case .title2: .title2
+        case .title3: .title3
+        case .headline: .headline
+        case .subheadline: .subheadline
+        case .callout: .callout
+        case .footnote: .footnote
+        case .caption: .caption1
+        case .caption2: .caption2
+        default: .body
+        }
     }
 }
