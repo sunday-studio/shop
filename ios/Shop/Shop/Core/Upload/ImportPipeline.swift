@@ -205,7 +205,7 @@ nonisolated enum ImportPreparer {
         case failed(String)
     }
 
-    static func prepare(_ item: UploadItem, straighten: Bool) -> Outcome {
+    static func prepare(_ item: UploadItem, straighten: Bool, deviceOCR: Bool = false) async -> Outcome {
         guard let edits = item.pageEdits, !edits.isEmpty else { return .failed("Nothing to upload.") }
         var pages: [UIImage] = []
         for edit in edits {
@@ -228,6 +228,7 @@ nonisolated enum ImportPreparer {
         if let shopId = item.shopId { form.add(field: "shop_id", value: String(shopId)) }
         if let purchasedAt = item.purchasedAt { form.add(field: "purchased_at", value: Dates.rfc3339(purchasedAt)) }
         if let taken = item.photoTakenAt { form.add(field: "photo_taken_at", value: Dates.rfc3339(taken)) }
+        if deviceOCR, let text = await DeviceOCR.recognize(jpeg: jpeg) { form.add(field: "ocr", value: text) }
         form.add(file: "image", filename: "receipt.jpg", mimeType: "image/jpeg", data: jpeg)
         form.finish()
         do {

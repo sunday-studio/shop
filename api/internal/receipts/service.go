@@ -84,6 +84,26 @@ type processPayload struct {
 // shopID may be nil: the receipt is then unassigned until a shop is chosen or suggested.
 // photoTakenAt is only a hint stored for the date fix; it never becomes purchased_at here.
 func (s *Service) Ingest(ctx context.Context, shopID *int64, purchasedAt, photoTakenAt *time.Time, image []byte) (db.Receipt, error) {
+	return s.IngestWithOCR(ctx, shopID, purchasedAt, photoTakenAt, image, nil)
+}
+
+// maxClientOCRLines bounds text recognised on the phone: a receipt has a few hundred lines at most.
+const maxClientOCRLines = 3000
+
+// IngestWithOCR is Ingest for a client that already recognised the text on the device (an opt-in, experimental
+// path). The text is stored as the receipt's OCR output and only parsed here; the OCR service is not called.
+// A nil clientOCR is the normal path.
+func (s *Service) IngestWithOCR(ctx context.Context, shopID *int64, purchasedAt, photoTakenAt *time.Time, image []byte, clientOCR *ocr.Result) (db.Receipt, error) {
+	var clientJSON []byte
+	if clientOCR != nil {
+		if len(clientOCR.Lines) == 0 || len(clientOCR.Lines) > maxClientOCRLines {
+			return db.Receipt{}, fmt.Errorf("%w: ocr must have 1 to %d lines", ErrInvalid, maxClientOCRLines)
+		}
+		var err error
+		if clientJSON, err = json.Marshal(clientOCR); err != nil {
+			return db.Receipt{}, fmt.Errorf("%w: ocr: %v", ErrInvalid, err)
+		}
+	}
 	ext, ok := allowedImageType[http.DetectContentType(image)]
 	if !ok {
 		if isHEIF(image) {
@@ -124,7 +144,15 @@ func (s *Service) Ingest(ctx context.Context, shopID *int64, purchasedAt, photoT
 		if err != nil {
 			return err
 		}
-		return jobs.Enqueue(ctx, q, JobProcess, processPayload{ReceiptID: rec.ID, OCR: true})
+		if clientJSON != nil {
+			if err := q.SetReceiptOCR(ctx, db.SetReceiptOCRParams{
+				OcrEngine: sql.NullString{String: clientOCR.Engine, Valid: true}, OcrMs: sql.NullInt64{Int64: int64(clientOCR.MS), Valid: true},
+				RawOcrJson: sql.NullString{String: string(clientJSON), Valid: true}, UpdatedAt: now, ID: rec.ID,
+			}); err != nil {
+				return err
+			}
+		}
+		return jobs.Enqueue(ctx, q, JobProcess, processPayload{ReceiptID: rec.ID, OCR: clientJSON == nil})
 	})
 	if err != nil {
 		return db.Receipt{}, err

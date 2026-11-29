@@ -7,9 +7,11 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"shop/internal/apitypes"
+	"shop/internal/ocr"
 	"shop/internal/receipts"
 	"shop/internal/store"
 	"shop/internal/store/db"
@@ -286,6 +288,17 @@ func (s *Server) uploadReceipt(w http.ResponseWriter, r *http.Request) {
 		}
 		purchased = &t
 	}
+	// Optional, experimental: text the app recognised on the device, in the OCR result shape.
+	var clientOCR *ocr.Result
+	if v := r.FormValue("ocr"); v != "" {
+		var res ocr.Result
+		if err := json.Unmarshal([]byte(v), &res); err != nil {
+			s.writeErr(w, r, badf("ocr must be a JSON OCR result: %v", err))
+			return
+		}
+		res.Engine = "device:" + strings.TrimPrefix(res.Engine, "device:")
+		clientOCR = &res
+	}
 	f, _, err := r.FormFile("image")
 	if err != nil {
 		s.writeErr(w, r, badf("image file is required"))
@@ -310,7 +323,7 @@ func (s *Server) uploadReceipt(w http.ResponseWriter, r *http.Request) {
 		}
 		finish = f
 	}
-	rec, err := s.Receipts.Ingest(r.Context(), shopID, purchased, photoTaken, img)
+	rec, err := s.Receipts.IngestWithOCR(r.Context(), shopID, purchased, photoTaken, img, clientOCR)
 	if err != nil {
 		finish(false)
 		s.writeErr(w, r, err)

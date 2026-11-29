@@ -5,6 +5,7 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var app
     @State private var hapticsOn = Haptics.isEnabled
     @State private var straightenOn = Straightener.isEnabled
+    @State private var deviceOCROn = DeviceOCR.isEnabled
 
     var body: some View {
         ScrollView {
@@ -75,6 +76,24 @@ struct SettingsView: View {
                             .padding(.trailing, 2)
                             .onChange(of: straightenOn) { _, on in
                                 Straightener.isEnabled = on
+                                Haptics.play(.selection)
+                            }
+                    }
+                    .frame(minHeight: Size.rowProduct)
+                    .hairline()
+                    HStack(spacing: Space.lx) {
+                        IconTile(icon: .scan, color: Accent.orange)
+                        VStack(alignment: .leading, spacing: 1) {
+                            TypeStyle.rowTitle.sized(15.5).text("Read receipts on this iPhone").foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.85)
+                            TypeStyle.rowSub.text("Experimental · less accurate, more receipts to check").foregroundStyle(Palette.ink2).lineLimit(1)
+                        }
+                        Spacer()
+                        Toggle("", isOn: $deviceOCROn)
+                            .labelsHidden()
+                            .tint(Accent.blue)
+                            .padding(.trailing, 2)
+                            .onChange(of: deviceOCROn) { _, on in
+                                DeviceOCR.isEnabled = on
                                 Haptics.play(.selection)
                             }
                     }

@@ -25,11 +25,14 @@ var (
 	amountVATGlued = regexp.MustCompile(`^(.*\d[.,]\d{2}-?)[.,:;']?([A-Da-d])$`)
 	// OCR often reads the decimal comma as a semicolon: "1;338 kg".
 	semicolonDecimal = regexp.MustCompile(`(\d);(\d)`)
+	// Apple Vision returns the euros and the ",cents" of a price as separate observations ("4" and ",99"), which
+	// the row builder joins with a space: "HOLTE 4 ,99".
+	splitDecimal = regexp.MustCompile(`(\d)\s+[,.](\d{2})\b`)
 )
 
 // cleanOCRText fixes systematic OCR confusions before parsing.
 func cleanOCRText(s string) string {
-	return semicolonDecimal.ReplaceAllString(s, "$1,$2")
+	return splitDecimal.ReplaceAllString(semicolonDecimal.ReplaceAllString(s, "$1,$2"), "$1,$2")
 }
 
 // trimNoise drops stray punctuation OCR attaches to either end of a token

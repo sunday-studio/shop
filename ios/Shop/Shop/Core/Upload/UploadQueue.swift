@@ -121,12 +121,21 @@ final class UploadQueue {
 
     /// Writes the stitched JPEG and its multipart body to disk, then starts the upload.
     func enqueue(jpeg: Data, shop: Shop, purchasedAt: Date?, pages: Int) {
+        guard DeviceOCR.isEnabled else { return enqueue(jpeg: jpeg, shop: shop, purchasedAt: purchasedAt, pages: pages, ocr: nil) }
+        Task {
+            let text = await DeviceOCR.recognize(jpeg: jpeg)
+            enqueue(jpeg: jpeg, shop: shop, purchasedAt: purchasedAt, pages: pages, ocr: text)
+        }
+    }
+
+    private func enqueue(jpeg: Data, shop: Shop, purchasedAt: Date?, pages: Int, ocr: String?) {
         var item = UploadItem(id: UUID(), shopId: shop.id, shopName: shop.displayName, purchasedAt: purchasedAt, pages: pages, createdAt: .now)
         item.batchId = UUID()
         item.source = .scanner
         var form = Multipart()
         form.add(field: "shop_id", value: String(shop.id))
         if let purchasedAt { form.add(field: "purchased_at", value: Dates.rfc3339(purchasedAt)) }
+        if let ocr { form.add(field: "ocr", value: ocr) }
         form.add(file: "image", filename: "receipt.jpg", mimeType: "image/jpeg", data: jpeg)
         form.finish()
         do {
@@ -196,7 +205,8 @@ final class UploadQueue {
         preparingTask = Task { [weak self] in
             while let self, let item = self.items.last(where: { $0.state == .preparing }) {
                 let straighten = Straightener.isEnabled
-                let outcome = await Task.detached(priority: .utility) { ImportPreparer.prepare(item, straighten: straighten) }.value
+                let deviceOCR = DeviceOCR.isEnabled
+                let outcome = await Task.detached(priority: .utility) { await ImportPreparer.prepare(item, straighten: straighten, deviceOCR: deviceOCR) }.value
                 self.finishPreparing(item.id, outcome)
             }
             self?.preparingTask = nil
