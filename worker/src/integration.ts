@@ -3,7 +3,10 @@ import { reconcileList, revertList } from "./list";
 import { toListItem, toSuggestion } from "./routes/list";
 
 /** Cross-area wiring: what confirming or removing a receipt does to the shopping list (and auto-products). */
+let installed = false;
 export function installHooks() {
+  if (installed) return; // module-global hooks: install once per isolate, not per household
+  installed = true;
   receiptHooks.onConfirm = (h, receiptId) => {
     try {
       const res = reconcileList(h.db, receiptId);
