@@ -1,0 +1,25 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "shop-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": {
+    "bindings": [{ "name": "HOUSEHOLD", "class_name": "Household" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Household"] }],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "shop-control",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "control"
+    }
+  ],
+  "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "shop-images" }],
+  "vars": {
+    "APPLE_BUNDLE_ID": "com.sundaystudi.Shop",
+    "OCR_URL": ""
+  },
+  "observability": { "enabled": true }
+}
