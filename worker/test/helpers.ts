@@ -1,4 +1,7 @@
-import { env } from "cloudflare:test";
+import { env as rawEnv } from "cloudflare:test";
+import type { Env } from "../src/env";
+
+export const env = rawEnv as unknown as Env & { TEST_MIGRATIONS: unknown[] };
 import { exports } from "cloudflare:workers";
 import { newToken, sha256Hex } from "../src/gateway/token";
 
