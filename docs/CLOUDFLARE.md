@@ -57,7 +57,7 @@ One-time, from `worker/` (needs a Cloudflare account; the free plan is enough):
 
 ```bash
 npx wrangler login
-npx wrangler d1 create shop-control          # put the printed database_id into wrangler.jsonc
+npx wrangler d1 create shop-control          # or let `deploy` provision it: wrangler.jsonc has no database_id
 npx wrangler r2 bucket create shop-images
 npx wrangler d1 migrations apply shop-control --remote
 npx wrangler secret put OCR_TOKEN            # only if you run the PP-OCR service
@@ -77,5 +77,11 @@ applies the new migration the next time it wakes. Control-plane changes: add a f
 - 2026-11-30: foundation (gateway, household DO, migrations, shops) done and tested.
 - Ported with tests: parser and matcher, receipts/jobs/OCR (device text, external service, or none), categories,
   product groups, glossary/translate, shopping list and plan, stats, search, shop logos, auth/accounts/invites/limits.
+- End to end on `wrangler dev` (local D1, DO, R2): 12 real receipts upload with their stored OCR, parse to the same
+  totals and line counts as the Go service, confirm, create products, and search/list/stats answer.
+- Worker bundle 509 KiB (133 KiB gzipped) against the 3 MB free-plan limit.
+- Account deletion is immediate (no cooling-off): erases the household DO and its R2 prefix.
+- Not deployed yet: a deploy needs `wrangler login` (or `CLOUDFLARE_API_TOKEN`) for your account. A `--temporary`
+  preview account cannot create R2 buckets, so it cannot host this Worker.
 - Known gaps (deliberate): Apple StoreKit billing and account-deletion lifecycle, exports, rate limiting, the MCP
-  server, the pairing flow. `POST /v1/auth/apple` does not exchange the authorization code with Apple.
+  server, the pairing flow, data export, household transfer, StoreKit. `POST /v1/auth/apple` does not exchange the authorization code with Apple.
