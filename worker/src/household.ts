@@ -49,7 +49,24 @@ export class Household extends DurableObject<Env> {
   }
 
   async fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    if (request.method === "POST" && url.pathname === "/__internal/wipe") return this.wipe(request.headers.get("x-shop-household") ?? "");
     return this.app.fetch(request, this.env);
+  }
+
+  /** Erase this household: every R2 object under its prefix, then the SQLite database. Called only by the gateway. */
+  private async wipe(householdId: string): Promise<Response> {
+    if (!householdId) return new Response(null, { status: 400 });
+    const prefix = `h/${householdId}/`;
+    let cursor: string | undefined;
+    do {
+      const page = await this.env.IMAGES.list({ prefix, cursor, limit: 1000 });
+      if (page.objects.length) await this.env.IMAGES.delete(page.objects.map((o) => o.key));
+      cursor = page.truncated ? page.cursor : undefined;
+    } while (cursor);
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+    return new Response(null, { status: 204 });
   }
 
   async alarm() {

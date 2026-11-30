@@ -296,3 +296,17 @@ describe("upload guard", () => {
     for (let i = 0; i < 30; i++) expect((await uploadGuard(env, u.household.id, 10)).ok).toBe(true);
   });
 });
+
+describe("account deletion", () => {
+  it("erases the household and revokes the token", async () => {
+    const { api: mk, newWorld: nw } = await import("./helpers");
+    const w = await nw("del");
+    const call = mk(w);
+    await call("POST", "/v1/shops", { name: "Gone" });
+    expect((await call("DELETE", "/v1/account", { confirm: "nope", delete_household: true })).status).toBe(400);
+    const owner409 = await call("DELETE", "/v1/account", { confirm: "delete my account" });
+    expect(owner409.status).toBe(409);
+    expect((await call("DELETE", "/v1/account", { confirm: "delete my account", delete_household: true })).status).toBe(200);
+    expect((await call("GET", "/v1/shops")).status).toBe(401);
+  });
+});

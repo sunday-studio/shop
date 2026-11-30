@@ -4,6 +4,7 @@ import { accountView, acceptInvite, createInvite, deviceView, getAccount, househ
 import { requireAuth, type GEnv } from "./auth";
 import { invalid, notFoundCode } from "./errors";
 import type { GatewayEnv } from "./public";
+import { deleteAccount } from "./deletion";
 
 const DEFAULT_INVITE_BASE = "https://shop.example.com/join";
 
@@ -42,6 +43,12 @@ export function registerAccountRoutes(app: Hono<GEnv>) {
     if (!name || [...name].length > 60) throw invalid("display_name must be 1 to 60 characters");
     await c.env.DB.prepare("UPDATE accounts SET display_name = ? WHERE id = ?").bind(name, p.accountId).run();
     return c.json(await accountView(c.env, (await getAccount(c.env, p.accountId))!, true));
+  });
+
+  app.delete("/v1/account", auth, async (c) => {
+    const b = await body<{ confirm?: string; delete_household?: boolean }>(c);
+    await deleteAccount(c.env, c.get("principal").accountId, String(b.confirm ?? ""), b.delete_household === true);
+    return c.json({ status: "deleted" });
   });
 
   app.get("/v1/household", auth, async (c) => c.json(await householdView(c.env, c.get("principal").accountId, true)));
