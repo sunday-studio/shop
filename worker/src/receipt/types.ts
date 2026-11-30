@@ -8,7 +8,7 @@ export interface ParsedLine {
   rawText: string;
   kind: Kind;
   qty: number;
-  unit: "pc" | "kg";
+  unit: "pc" | "kg" | "l";
   unitPriceCents: number | null;
   lineTotalCents: number;
   vatCode: string;

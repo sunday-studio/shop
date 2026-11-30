@@ -51,6 +51,31 @@ worker/
   test/                   Vitest suites
 ```
 
+## Deploying
+
+One-time, from `worker/` (needs a Cloudflare account; the free plan is enough):
+
+```bash
+npx wrangler login
+npx wrangler d1 create shop-control          # put the printed database_id into wrangler.jsonc
+npx wrangler r2 bucket create shop-images
+npx wrangler d1 migrations apply shop-control --remote
+npx wrangler secret put OCR_TOKEN            # only if you run the PP-OCR service
+npx wrangler deploy
+```
+
+Set `OCR_URL` in `wrangler.jsonc` `vars` to the PP-OCR service (`ocr/` image on any cheap server) or leave it empty
+to rely on on-device OCR only. Optional: `LOGO_DEV_TOKEN` (secret) for shop logos, `INVITE_BASE_URL` for invite links.
+Point the iOS app's hosted base URL at the Worker's `*.workers.dev` URL (or a custom domain).
+
+Household schema changes: edit `api/internal/migrations`, run `npm run sync-migrations`, deploy. Each household's DO
+applies the new migration the next time it wakes. Control-plane changes: add a file to `worker/control/` and run
+`wrangler d1 migrations apply shop-control --remote`.
+
 ## Status
 
-Tracked at the bottom of this file as work lands.
+- 2026-11-30: foundation (gateway, household DO, migrations, shops) done and tested.
+- Ported with tests: parser and matcher, receipts/jobs/OCR (device text, external service, or none), categories,
+  product groups, glossary/translate, shopping list and plan, stats, search, shop logos, auth/accounts/invites/limits.
+- Known gaps (deliberate): Apple StoreKit billing and account-deletion lifecycle, exports, rate limiting, the MCP
+  server, the pairing flow. `POST /v1/auth/apple` does not exchange the authorization code with Apple.

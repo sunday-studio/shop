@@ -5,6 +5,7 @@ import type { Caller, Env } from "./env";
 import { ApiError, problem } from "./http";
 import { migrations } from "./generated/migrations";
 import { registerAll } from "./routes";
+import { installHooks } from "./integration";
 
 export type HEnv = { Variables: { caller: Caller } };
 
@@ -28,6 +29,7 @@ export class Household extends DurableObject<Env> {
       c.set("caller", callerFrom(c.req.raw));
       await next();
     });
+    installHooks();
     registerAll(this.app, this);
   }
 
