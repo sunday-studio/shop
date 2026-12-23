@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"flag"
 	"fmt"
@@ -42,29 +43,35 @@ func backupCmd(ctx context.Context, log *slog.Logger, args []string) error {
 	}
 	defer conn.Close()
 
-	once := func() error {
-		st := backup.Run(ctx, backup.Options{DB: conn, DataDir: cfg.DataDir, BackupDir: *dir, KeepDays: *keep})
-		if !st.OK {
-			log.Error("backup failed", "dir", *dir, "err", st.Error)
-			return errors.New(st.Error)
-		}
-		log.Info("backup done", "snapshot", st.Snapshot, "bytes", st.SnapshotBytes,
-			"images_copied", st.ImagesCopied, "images_total", st.ImagesTotal, "pruned", st.Pruned, "ms", st.DurationMS)
-		return nil
-	}
 	if !*schedule {
-		return once()
+		return backupOnce(ctx, log, cfg, conn, *dir, *keep)
 	}
+	runBackupSchedule(ctx, log, cfg, conn, *dir, *keep, hh, mm)
+	return nil
+}
 
-	log.Info("backup scheduler started", "dir", *dir, "at", *at, "tz", cfg.Location.String())
+func backupOnce(ctx context.Context, log *slog.Logger, cfg config.Config, conn *sql.DB, dir string, keep int) error {
+	st := backup.Run(ctx, backup.Options{DB: conn, DataDir: cfg.DataDir, BackupDir: dir, KeepDays: keep})
+	if !st.OK {
+		log.Error("backup failed", "dir", dir, "err", st.Error)
+		return errors.New(st.Error)
+	}
+	log.Info("backup done", "snapshot", st.Snapshot, "bytes", st.SnapshotBytes,
+		"images_copied", st.ImagesCopied, "images_total", st.ImagesTotal, "pruned", st.Pruned, "ms", st.DurationMS)
+	return nil
+}
+
+// runBackupSchedule backs up daily at hh:mm until ctx is done.
+func runBackupSchedule(ctx context.Context, log *slog.Logger, cfg config.Config, conn *sql.DB, dir string, keep, hh, mm int) {
+	log.Info("backup scheduler started", "dir", dir, "at", fmt.Sprintf("%02d:%02d", hh, mm), "tz", cfg.Location.String())
 	for {
 		next := nextRun(time.Now().In(cfg.Location), hh, mm)
 		log.Info("next backup", "at", next)
 		select {
 		case <-ctx.Done():
-			return nil
+			return
 		case <-time.After(time.Until(next)):
-			_ = once() // failures are recorded in the status file and logged
+			_ = backupOnce(ctx, log, cfg, conn, dir, keep) // failures are recorded in the status file and logged
 		}
 	}
 }

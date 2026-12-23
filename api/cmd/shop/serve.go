@@ -107,7 +107,13 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		return err
 	}
 	defer a.close()
-	// The backup runs in its own process; its status file tells how old the last good backup is.
+	if err := pairingFromEnv(ctx, a.db); err != nil {
+		return err
+	}
+	if err := scheduleBackupsInServer(ctx, log, a.cfg); err != nil {
+		return err
+	}
+	// The backup may run in its own process; its status file tells how old the last good backup is.
 	telemetry.RegisterBackupSuccess(func() (time.Time, bool) {
 		st, err := backup.ReadStatus(filepath.Join(a.cfg.DataDir, "backup_status.json"))
 		return st.At, err == nil && st.OK
