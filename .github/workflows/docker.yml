@@ -95,17 +95,21 @@ jobs:
 
   # The OCR image is heavy: PaddlePaddle plus PaddleOCR from pip, and the model
   # weights are downloaded at build time (ocr/warmup.py) so the container starts
-  # offline. A cold build takes many minutes and the arm64 half runs under QEMU
-  # emulation on a free runner, which is slower still. So it is NOT built on
-  # every push or pull request: only on v* tags or a manual run.
+  # offline. So it is NOT built on every push or pull request: only on v* tags or
+  # a manual run. Each architecture builds on a native runner: PaddlePaddle
+  # segfaults under QEMU emulation. ocr-manifest then joins the two images.
   ocr:
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
-      - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
 
       - name: Log in to ghcr.io
@@ -115,7 +119,62 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Tags and labels
+      - name: Labels
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.OCR_IMAGE }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.licenses=PolyForm-Noncommercial-1.0.0
+            org.opencontainers.image.title=shop-ocr
+            org.opencontainers.image.description=Shop OCR service (PaddleOCR PP-OCRv5)
+
+      - name: Build and push by digest
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: ocr
+          platforms: linux/${{ matrix.arch }}
+          labels: ${{ steps.meta.outputs.labels }}
+          outputs: type=image,name=${{ env.OCR_IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          build-args: |
+            OCR_ENGINE=ppocrv5
+          cache-from: type=gha,scope=ocr-${{ matrix.arch }}
+          cache-to: type=gha,scope=ocr-${{ matrix.arch }},mode=max
+
+      - name: Save the digest
+        run: |
+          mkdir -p /tmp/digests
+          digest='${{ steps.build.outputs.digest }}'
+          touch "/tmp/digests/${digest#sha256:}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ocr-digest-${{ matrix.arch }}
+          path: /tmp/digests/*
+          retention-days: 1
+
+  ocr-manifest:
+    needs: ocr
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: /tmp/digests
+          pattern: ocr-digest-*
+          merge-multiple: true
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to ghcr.io
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tags
         id: meta
         uses: docker/metadata-action@v5
         with:
@@ -124,21 +183,9 @@ jobs:
             type=raw,value=ppocrv5
             type=sha,prefix=ppocrv5-
             type=semver,pattern={{version}}-ppocrv5
-          labels: |
-            org.opencontainers.image.source=https://github.com/${{ github.repository }}
-            org.opencontainers.image.licenses=PolyForm-Noncommercial-1.0.0
-            org.opencontainers.image.title=shop-ocr
-            org.opencontainers.image.description=Shop OCR service (PaddleOCR PP-OCRv5)
 
-      - name: Build and push
-        uses: docker/build-push-action@v6
-        with:
-          context: ocr
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          build-args: |
-            OCR_ENGINE=ppocrv5
-          cache-from: type=gha,scope=ocr
-          cache-to: type=gha,scope=ocr,mode=max
+      - name: Join into one multi-architecture image
+        working-directory: /tmp/digests
+        run: |
+          tags=$(jq -r '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON")
+          docker buildx imagetools create $tags $(printf "$OCR_IMAGE@sha256:%s " *)
