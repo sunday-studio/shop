@@ -35,6 +35,8 @@ nonisolated struct ServerFeatures: Codable, Sendable, Hashable {
     var accountDeletion = false
     var asyncExport = false
     var mcp = false
+    /// A self-hosted server with sign-in off: the address is all the app needs.
+    var openPairing = false
 
     init() {}
 
@@ -44,6 +46,7 @@ nonisolated struct ServerFeatures: Codable, Sendable, Hashable {
         billing = try c.decodeIfPresent(Bool.self, forKey: .billing) ?? false
         accountDeletion = try c.decodeIfPresent(Bool.self, forKey: .accountDeletion) ?? false
         asyncExport = try c.decodeIfPresent(Bool.self, forKey: .asyncExport) ?? false
+        openPairing = try c.decodeIfPresent(Bool.self, forKey: .openPairing) ?? false
         mcp = try c.decodeIfPresent(Bool.self, forKey: .mcp) ?? false
     }
 }

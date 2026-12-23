@@ -22,6 +22,7 @@ type Config struct {
 	BackupDir          string
 	BackupKeepDays     int
 	BackupAt           string // HH:MM local time for scheduled backups
+	OpenPairing        bool   // SHOP_AUTH=off: any phone that can reach the server may connect, no password
 	AutoProducts       bool   // AUTO_PRODUCTS (default on): confirm creates/links products, backfill allowed
 	Location           *time.Location
 }
@@ -40,6 +41,7 @@ func Load() (Config, error) {
 	}
 
 	c.LogoDevToken = env("LOGO_DEV_TOKEN", "")
+	c.OpenPairing = strings.EqualFold(env("SHOP_AUTH", "on"), "off")
 	switch strings.ToLower(env("AUTO_PRODUCTS", "on")) {
 	case "on", "true", "1", "yes":
 		c.AutoProducts = true

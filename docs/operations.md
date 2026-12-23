@@ -271,6 +271,14 @@ Everything is an environment variable (pass them through `deploy/.env`); there i
 | `OTEL_METRIC_EXPORT_INTERVAL` | 60000 (ms) | How often metrics are sent. |
 | `OTEL_BSP_MAX_QUEUE_SIZE`, `OTEL_BSP_MAX_EXPORT_BATCH_SIZE`, `OTEL_BSP_SCHEDULE_DELAY`, `OTEL_BSP_EXPORT_TIMEOUT` | 2048, 512, 5000, 5000 | The standard batch settings for traces. |
 
+## Sign-in from environment variables
+
+| Variable | What it does |
+| --- | --- |
+| `SHOP_PAIRING_PASSWORD` | Sets the pairing password at start-up (at least 10 characters). |
+| `SHOP_AUTH=off` | No password: the app connects with the server address alone. **Anyone who can reach the server can read, change and delete your data**, so keep it on your LAN or a VPN. |
+| `SHOP_BACKUP_SCHEDULE=on` | The server runs the nightly backup itself, into `BACKUP_DIR`. |
+
 ## Tokens (assistant, scripts)
 
 ```bash

@@ -192,7 +192,9 @@ struct ServerScreen: View {
             }
             .scrollDismissesKeyboard(.interactively)
             Button {
-                if model.canContinueFromServer {
+                if model.canContinueFromServer && model.isOpenServer {
+                    Task { await model.connectOpenServer() }
+                } else if model.canContinueFromServer {
                     onContinue()
                 } else {
                     Task { await model.testConnection() }

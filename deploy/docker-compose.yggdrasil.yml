@@ -2,20 +2,21 @@
 # Every image has a literal exact tag, variables come from the .env file the agent writes, data lives in a
 # named volume, and only the API port is published. To upgrade, change both shop-* tags to the new release.
 #
-# Everything is configured in .env; no commands to run after deploying.
-#   SHOP_PAIRING_PASSWORD   required: what you type in the iPhone app, at least 10 characters.
-#                           Changing it keeps phones that are already paired.
+# Sign-in is off: the iPhone app needs only the server's address, so anyone who can reach that address can
+# read, change and delete the data. Keep it on the LAN or the tailnet; never publish it to the internet.
+# To require a password instead, remove SHOP_AUTH and set SHOP_PAIRING_PASSWORD in .env.
 # Optional: SHOP_PORT, SHOP_TZ, BACKUP_AT, BACKUP_KEEP_DAYS, LOGO_DEV_TOKEN, SHOP_TELEMETRY,
-# OTEL_EXPORTER_OTLP_ENDPOINT.
+# OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_EXPORTER_OTLP_HEADERS.
 # The API speaks plain HTTP: keep it on the LAN or the tailnet, or put HTTPS in front.
 services:
   api:
-    image: ghcr.io/sunday-studio/shop-api:0.1.1
+    image: ghcr.io/sunday-studio/shop-api:0.1.2
     env_file:
       - .env
     environment:
       SHOP_DATA_DIR: /data
       OCR_URL: http://ocr:8000
+      SHOP_AUTH: "off"
       SHOP_TZ: ${SHOP_TZ:-Europe/Amsterdam}
       # Nightly snapshot of the database and images into /data/backups, made by the server itself.
       SHOP_BACKUP_SCHEDULE: "on"
@@ -39,7 +40,7 @@ services:
     restart: unless-stopped
 
   ocr:
-    image: ghcr.io/sunday-studio/shop-ocr:0.1.1-ppocrv5
+    image: ghcr.io/sunday-studio/shop-ocr:0.1.2-ppocrv5
     env_file:
       - .env
     environment:

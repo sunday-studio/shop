@@ -161,7 +161,8 @@ func (rt *Runtime) build(ctx context.Context, t *tenancy.Tenant) (*Instance, err
 		Matcher: in.Matcher, English: in.English, Location: cfg.Location, Auto: in.Auto,
 	})
 	in.Server = httpapi.New(httpapi.Deps{
-		DB: conn, OCR: rt.OCR, OCRFallback: rt.OCRFallback, Receipts: in.Receipts,
+		OpenPairing: rt.Cfg.OpenPairing,
+		DB:          conn, OCR: rt.OCR, OCRFallback: rt.OCRFallback, Receipts: in.Receipts,
 		Products: in.Products, Stats: in.Stats, List: in.List, English: in.English, Auto: in.Auto,
 		Search: in.Search, Logos: lg, Location: cfg.Location, Log: log, DataDir: t.Dir,
 		Authed: map[string]http.Handler{"/mcp": mcpserver.Handler(in.MCP)},

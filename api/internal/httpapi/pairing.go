@@ -98,7 +98,7 @@ func (s *Server) authStatus(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, statusResponse{Server: "shop", Version: version.Version, PairingEnabled: ok})
+	writeJSON(w, http.StatusOK, statusResponse{Server: "shop", Version: version.Version, PairingEnabled: ok || s.OpenPairing})
 }
 
 type pairRequest struct {
@@ -136,7 +136,14 @@ func (s *Server) pair(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, r, err)
 		return
 	}
-	tok, row, err := auth.Pair(r.Context(), s.q, in.Password, in.DeviceName)
+	var tok string
+	var row db.ApiToken
+	var err error
+	if s.OpenPairing {
+		tok, row, err = auth.PairOpen(r.Context(), s.q, in.DeviceName)
+	} else {
+		tok, row, err = auth.Pair(r.Context(), s.q, in.Password, in.DeviceName)
+	}
 	switch {
 	case errors.Is(err, auth.ErrNoPassword):
 		writeProblem(w, http.StatusConflict, "pairing not set up", err.Error())

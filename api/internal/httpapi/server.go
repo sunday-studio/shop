@@ -34,6 +34,7 @@ import (
 
 type Deps struct {
 	DB          *sql.DB
+	OpenPairing bool // self-hosted with sign-in off: pairing takes no password
 	OCR         *ocr.Client
 	OCRFallback *ocr.Client // nil when not configured
 	Receipts    *receipts.Service

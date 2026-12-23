@@ -62,5 +62,9 @@ func (s *Server) serverInfo(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, r, err)
 		return
 	}
-	writeServerInfo(w, SingleServerInfo(pairing))
+	info := SingleServerInfo(pairing || s.OpenPairing)
+	if s.OpenPairing {
+		info.Features["open_pairing"] = true // the app connects with the address alone
+	}
+	writeServerInfo(w, info)
 }

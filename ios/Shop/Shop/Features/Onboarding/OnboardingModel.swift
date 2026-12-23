@@ -52,6 +52,9 @@ final class OnboardingModel {
         if let presetURL { testedURL = presetURL }
     }
 
+    /// The server has sign-in off, so there is no password step.
+    private(set) var isOpenServer = false
+
     var suggestions: [String] { ["shop.local:8080", "192.168.1.20:8080"] }
 
     var canContinueFromServer: Bool {
@@ -95,6 +98,7 @@ final class OnboardingModel {
                 return
             }
             app.account.adopt(info)
+            isOpenServer = info.features.openPairing
             let ms = Int(Date().timeIntervalSince(started) * 1000)
             let health = try? await client.health()
             serverCheck = .found(version: info.version ?? "", ms: ms, checks: Self.rows(from: health))
@@ -147,7 +151,7 @@ final class OnboardingModel {
             step = .server
             return
         }
-        guard !password.isEmpty else { return }
+        guard isOpenServer || !password.isEmpty else { return }
         signIn = .working
         let client = probe ?? makeClient(url)
         do {
@@ -172,6 +176,12 @@ final class OnboardingModel {
             signIn = .failed(error.localizedDescription)
             Haptics.play(.error)
         }
+    }
+
+    /// Connects without asking anything. A failure shows on the password step.
+    func connectOpenServer() async {
+        await submitPassword()
+        if step != .ready { step = .password }
     }
 
     func passwordEdited() {

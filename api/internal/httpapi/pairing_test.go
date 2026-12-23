@@ -120,3 +120,20 @@ func TestPairing(t *testing.T) {
 		t.Errorf("revoke manual token via API: %d", rec.Code)
 	}
 }
+
+// SHOP_AUTH=off: the address is enough, no password is set or asked, and the app is told so.
+func TestOpenPairing(t *testing.T) {
+	e := newEnvWith(t, true)
+	rec := httptest.NewRecorder()
+	e.h.ServeHTTP(rec, httptest.NewRequest("GET", "/v1/server-info", nil))
+	if info := decodeAs[map[string]any](t, rec); info["pairing_enabled"] != true || info["features"].(map[string]any)["open_pairing"] != true {
+		t.Fatalf("server-info: %v", info)
+	}
+	paired := e.pairReq("10.0.0.3", "", "iPhone")
+	if paired.Code != http.StatusCreated {
+		t.Fatalf("pair without a password: %d %s", paired.Code, paired.Body)
+	}
+	if rec := e.asToken(decodeAs[pairResp](t, paired).Token, "GET", "/v1/receipts"); rec.Code != http.StatusOK {
+		t.Fatalf("the issued token must work: %d", rec.Code)
+	}
+}

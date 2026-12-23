@@ -96,6 +96,12 @@ func newFakeOCR() *fakeOCR {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
+	return newEnvWith(t, false)
+}
+
+// newEnvWith is newEnv with sign-in on or off.
+func newEnvWith(t *testing.T, openPairing bool) *env {
+	t.Helper()
 	dir := t.TempDir()
 	conn, err := store.Open(filepath.Join(dir, "shop.db"))
 	if err != nil {
@@ -147,7 +153,7 @@ func newEnv(t *testing.T) *env {
 	auto.RegisterJobs(queue)
 	mcpSrv := mcpserver.New(mcpserver.Deps{DB: conn, Receipts: svc, Products: prods, Stats: st, List: list,
 		Matcher: match.NewMatcher(conn), English: eng, Location: ams, Auto: auto})
-	api := httpapi.New(httpapi.Deps{DB: conn, OCR: ocrClient, Receipts: svc, Products: prods, Stats: st, List: list, English: eng, Auto: auto,
+	api := httpapi.New(httpapi.Deps{OpenPairing: openPairing, DB: conn, OCR: ocrClient, Receipts: svc, Products: prods, Stats: st, List: list, English: eng, Auto: auto,
 		Search:   search.New(conn, prods, match.NewMatcher(conn)),
 		Logos:    logos.New("pk_test", filepath.Join(dir, "images")).WithBaseURL(logoDev.URL),
 		Location: ams, Log: log, DataDir: dir, Authed: map[string]http.Handler{"/mcp": mcpserver.Handler(mcpSrv)}})

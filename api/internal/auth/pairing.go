@@ -74,6 +74,11 @@ func Pair(ctx context.Context, q *db.Queries, password, device string) (string, 
 	if err := CheckPassword(ctx, q, password); err != nil {
 		return "", db.ApiToken{}, err
 	}
+	return PairOpen(ctx, q, device)
+}
+
+// PairOpen issues a device token without a password, for a server with sign-in off.
+func PairOpen(ctx context.Context, q *db.Queries, device string) (string, db.ApiToken, error) {
 	device = strings.TrimSpace(device)
 	if device == "" {
 		device = "device"
