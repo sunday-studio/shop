@@ -5,6 +5,13 @@
 	<!-- From Config/Shop.xcconfig: the StoreKit product id used when the server doesn't list one. -->
 	<key>ShopSubscriptionProductID</key>
 	<string>$(SHOP_PRODUCT_ID)</string>
+	<!-- From Config/Local.xcconfig: where to send OpenTelemetry. Empty (the default) keeps it off. -->
+	<key>SHOP_OTLP_ENDPOINT</key>
+	<string>$(SHOP_OTLP_ENDPOINT)</string>
+	<key>SHOP_OTLP_SAMPLE</key>
+	<string>$(SHOP_OTLP_SAMPLE)</string>
+	<key>SHOP_OTLP_LOGS</key>
+	<string>$(SHOP_OTLP_LOGS)</string>
 	<!-- Lets ProMotion iPhones run Core Animation above 60 Hz (smooth sheet and scroll animation). -->
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>

@@ -25,5 +25,11 @@ CODE_SIGN_ENTITLEMENTS = Config/Shop.NoCapabilities.entitlements
 // need to step through code with full variable inspection.
 SWIFT_OPTIMIZATION_LEVEL = -O
 
+// OpenTelemetry, off by default. To switch it on, set these in Config/Local.xcconfig. `//` starts a
+// comment in xcconfig, so write a URL as http:/$()/192.168.1.20:4318
+SHOP_OTLP_ENDPOINT =
+SHOP_OTLP_SAMPLE =
+SHOP_OTLP_LOGS =
+
 // Optional per-developer overrides, never committed.
 #include? "Local.xcconfig"

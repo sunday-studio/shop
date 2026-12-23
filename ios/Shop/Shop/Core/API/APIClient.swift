@@ -219,6 +219,8 @@ final class APIClient {
     ) async throws -> Data {
         var req = try request(method, path, query: query, contentType: contentType, timeout: timeout)
         req.httpBody = body
+        // Demo data never leaves the phone, so it is not traced.
+        let span = isMock ? nil : Telemetry.shared.start(&req, path: path)
 
         let result: (Data, HTTPURLResponse)
         do {
@@ -229,6 +231,7 @@ final class APIClient {
             throw CancellationError()
         } catch let error as URLError {
             let mapped = Self.map(error)
+            Telemetry.shared.end(span, status: nil, error: mapped == .offline ? "offline" : "unreachable")
             reachability = mapped == .offline ? .offline : .unreachable
             throw mapped
         } catch let error as APIError {
@@ -242,6 +245,7 @@ final class APIClient {
 
         let data = result.0
         let status = result.1.statusCode
+        Telemetry.shared.end(span, status: status)
         reachability = .online
         lastSuccess = .now
         if (200..<300).contains(status) || acceptStatus.contains(status) { return data }

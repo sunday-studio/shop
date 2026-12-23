@@ -394,6 +394,9 @@ final class UploadQueue {
 
     // MARK: Upload
 
+    /// Open telemetry spans of background uploads. Lost if the app is killed mid-upload.
+    @ObservationIgnored private var spans: [String: Telemetry.Span] = [:]
+
     private func start(_ id: UUID) {
         guard let i = index(id) else { return }
         let item = items[i]
@@ -408,7 +411,8 @@ final class UploadQueue {
         }
         do {
             let contentType = UserDefaults.standard.string(forKey: "upload.ct.\(item.id.uuidString)") ?? "multipart/form-data"
-            let request = try api.request("POST", "/v1/receipts", contentType: contentType, timeout: 120)
+            var request = try api.request("POST", "/v1/receipts", contentType: contentType, timeout: 120)
+            spans[item.id.uuidString] = Telemetry.shared.start(&request, path: "/v1/receipts")
             guard let task = session?.uploadTask(with: request, fromFile: DiskStore.url(item.bodyFile)) else { return }
             task.taskDescription = item.id.uuidString
             task.resume()
@@ -435,6 +439,8 @@ final class UploadQueue {
     }
 
     private func complete(id: String, status: Int, data: Data, errorDescription: String?) {
+        Telemetry.shared.end(spans.removeValue(forKey: id), status: status == 0 ? nil : status,
+                             error: status == 0 ? "unreachable" : nil)
         guard let uuid = UUID(uuidString: id), index(uuid) != nil else { return }
         if let errorDescription {
             if errorDescription == "cancelled" { return }
