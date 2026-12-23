@@ -19,7 +19,7 @@ The full setup notes are in [IOS-SETUP.md](https://github.com/sunday-studio/shop
 1. Open the app and continue past the welcome screen.
 2. Step 1 asks where your server is. Enter its address, for example `http://192.168.1.20:8080` or `http://shop.local:8080`.
 3. Tap **Test connection**. When the app says it found a Shop server, tap **Continue**.
-4. Step 2 asks for the pairing password that `make setup` printed. Enter it and tap **Connect**.
+4. Step 2 asks for the pairing password you saved while installing. Enter it and tap **Connect**.
 5. When the app says you're connected, scan your first receipt or go to Home.
 
 Which address to use:
@@ -49,7 +49,7 @@ For HTTPS, run `tailscale serve --bg 8080` on the server and use `https://<name>
 On the server, make a new one. The app shows this command on the password step too.
 
 ```bash
-docker compose -f deploy/docker-compose.yml exec api shop password generate
+docker compose exec api shop password generate
 ```
 
 Phones that are already connected stay connected. To disconnect all of them as well, add `-revoke-devices`. One phone can disconnect itself from Settings with **Disconnect this iPhone**.

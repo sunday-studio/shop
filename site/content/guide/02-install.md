@@ -1,57 +1,68 @@
 ---
 title: Install the server
 group: Getting started
-summary: Start the Docker stack and get the pairing password.
+summary: Shop running on your own machine with one Docker Compose file, in about ten minutes.
 ---
 
 ## You need
 
 {lettered}
-- Docker, with about 4 GB of memory to spare
-- `git` and `make`
-- A computer that can stay switched on at home
+- Docker with the Compose plugin, and about 4 GB of memory to spare
+- A computer that can stay switched on at home: Linux, a Mac or a NAS, Intel or ARM
+
+No code to download and nothing to build.
 
 ## Steps
 
-1. Get the code.
+1. **Get the compose file.** Run this on the computer that will host Shop.
    ```bash
-   git clone https://github.com/sunday-studio/shop shop && cd shop
+   mkdir shop && cd shop
+   curl -fsSL https://raw.githubusercontent.com/sunday-studio/shop/main/deploy/docker-compose.install.yml -o docker-compose.yml
    ```
-2. Optional: copy the settings file. Add a logo.dev key if you want real shop logos; without it the app shows initials.
+   Done when `docker-compose.yml` is in the folder.
+2. **Start Shop.** The first start downloads the images, so give it a few minutes.
    ```bash
-   cp deploy/.env.example deploy/.env
+   docker compose up -d
    ```
-3. Build and start.
+   Done when `docker compose ps` shows `api` as healthy.
+3. **Get the pairing password.** It is printed **once**. Copy it.
    ```bash
-   make setup
+   docker compose exec api shop password generate
    ```
-   The first build downloads the OCR models and takes several minutes. When it ends it prints the **pairing password once**. Copy it.
-   ```terminal
-   $ make setup
-   …
-   pairing password (shown once; enter it in the app with the server URL):
-   maple-orbit-cedar-tide-42
-   ```
-4. Check that everything is healthy.
+   Done when you have the password saved.
+4. **Check that everything works.**
    ```bash
    curl localhost:8080/healthz
    ```
-   Every check should say `ok`.
+   Done when every check says `ok`. Next, [connect the iPhone app](connect).
 
 > **Warning:** The server speaks plain HTTP. Do not expose it to the internet. Reach it over your home network or a VPN (see the next page).
 
-## Without building
+## Update
 
-You can pull ready-made images from GitHub Container Registry instead of building. The README has the commands; set `SHOP_TAG` in `deploy/.env` to pin a version (default `latest`). Pairing works the same way: run `docker compose -f deploy/docker-compose.yml exec api shop password generate` to get the password.
+```bash
+docker compose pull && docker compose up -d
+```
+
+Your data stays in the `shop-data` volume, and nightly backups go to the `backups` folder next to the compose file.
+
+## Build from source
+
+With `git` and `make` installed, this builds the images on your machine instead. The commands in the other guide pages that use `-f deploy/docker-compose.yml` are for this way; with the compose file above, leave that part out.
+
+```bash
+git clone https://github.com/sunday-studio/shop shop && cd shop
+make setup
+```
 
 ## Settings
 
-Set these in `deploy/.env`.
+Put these in a `.env` file next to `docker-compose.yml` (`deploy/.env` if you built from source), then run `docker compose up -d` again.
 
 | Setting | Default | Meaning |
 |---|---|---|
 | `SHOP_PORT` | 8080 | Port for the API and MCP |
-| `SHOP_BACKUP_DIR` | backups/ | Where nightly backups go (point it at another disk or a network share) |
+| `SHOP_TAG` | latest | Version to run, such as `0.1.0` |
 | `BACKUP_AT` | 03:30 | Daily backup time |
 | `BACKUP_KEEP_DAYS` | 30 | How long snapshots are kept |
 | `LOGO_DEV_TOKEN` | none | Shop logos |

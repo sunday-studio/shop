@@ -1,0 +1,77 @@
+# Shop from the published images: no source code and no build.
+#
+#   mkdir shop && cd shop
+#   curl -fsSL https://raw.githubusercontent.com/sunday-studio/shop/main/deploy/docker-compose.install.yml -o docker-compose.yml
+#   docker compose up -d
+#   docker compose exec api shop password generate
+#
+# Settings are optional: put them in a .env file next to this one (SHOP_PORT, SHOP_TAG, BACKUP_AT,
+# BACKUP_KEEP_DAYS, LOGO_DEV_TOKEN, SHOP_TELEMETRY, OTEL_EXPORTER_OTLP_ENDPOINT, ...).
+# The server speaks plain HTTP: keep it on your home network or behind a VPN.
+
+name: shop
+
+x-common: &common
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+# Passes everything in .env (telemetry settings included) into the containers. The file may be missing.
+x-env-file: &env-file
+  - path: .env
+    required: false
+
+services:
+  api:
+    <<: *common
+    image: ghcr.io/sunday-studio/shop-api:${SHOP_TAG:-latest}
+    ports: ["${SHOP_PORT:-8080}:8080"]
+    volumes: ["shop-data:/data"]
+    env_file: *env-file
+    environment:
+      SHOP_DATA_DIR: /data
+      OCR_URL: http://ocr:8000
+      SHOP_TZ: ${SHOP_TZ:-Europe/Amsterdam}
+    depends_on: [ocr]
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/shop", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+
+  ocr:
+    <<: *common
+    image: ghcr.io/sunday-studio/shop-ocr:ppocrv5
+    mem_limit: 3g
+    env_file: *env-file
+    environment:
+      OTEL_SERVICE_NAME: shop-ocr
+
+  # The backup folder is created by Docker as root; the Shop image runs as user 65532.
+  backup-init:
+    image: alpine:3.20
+    command: ["chown", "65532:65532", "/backup"]
+    volumes: ["./backups:/backup"]
+
+  # Nightly snapshot of the database and images into ./backups.
+  backup:
+    <<: *common
+    image: ghcr.io/sunday-studio/shop-api:${SHOP_TAG:-latest}
+    command: ["backup", "-schedule"]
+    volumes:
+      - "shop-data:/data"
+      - "./backups:/backup"
+    env_file: *env-file
+    environment:
+      SHOP_DATA_DIR: /data
+      SHOP_TZ: ${SHOP_TZ:-Europe/Amsterdam}
+      BACKUP_DIR: /backup
+      BACKUP_AT: ${BACKUP_AT:-03:30}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-30}
+    depends_on:
+      api: { condition: service_started }
+      backup-init: { condition: service_completed_successfully }
+
+volumes:
+  shop-data: {}

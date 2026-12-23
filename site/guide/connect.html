@@ -51,7 +51,7 @@
 <li><i aria-hidden="true">01</i><div>Open the app and continue past the welcome screen.</div></li>
 <li><i aria-hidden="true">02</i><div>Step 1 asks where your server is. Enter its address, for example <code>http://192.168.1.20:8080</code> or <code>http://shop.local:8080</code>.</div></li>
 <li><i aria-hidden="true">03</i><div>Tap <b>Test connection</b>. When the app says it found a Shop server, tap <b>Continue</b>.</div></li>
-<li><i aria-hidden="true">04</i><div>Step 2 asks for the pairing password that <code>make setup</code> printed. Enter it and tap <b>Connect</b>.</div></li>
+<li><i aria-hidden="true">04</i><div>Step 2 asks for the pairing password you saved while installing. Enter it and tap <b>Connect</b>.</div></li>
 <li><i aria-hidden="true">05</i><div>When the app says you're connected, scan your first receipt or go to Home.</div></li></ol>
 <p class="b">Which address to use:</p>
 <ul class="bl"><li><b>A real iPhone:</b> the server machine's address on your network, like the examples above. <code>localhost</code> points at the phone itself and will not work.</li><li><b>The iOS Simulator on the same Mac as the server:</b> <code>http://localhost:8080</code>.</li></ul>
@@ -66,7 +66,7 @@
 <p class="b">For HTTPS, run <code>tailscale serve --bg 8080</code> on the server and use <code>https://&lt;name&gt;.&lt;tailnet&gt;.ts.net</code> instead.</p>
 <h2 id="if-you-lose-the-password">If you lose the password</h2>
 <p class="b">On the server, make a new one. The app shows this command on the password step too.</p>
-<pre class="code"><code>docker compose -f deploy/docker-compose.yml exec api shop password generate</code></pre>
+<pre class="code"><code>docker compose exec api shop password generate</code></pre>
 <p class="b">Phones that are already connected stay connected. To disconnect all of them as well, add <code>-revoke-devices</code>. One phone can disconnect itself from Settings with <b>Disconnect this iPhone</b>.</p>
 <div class="call note"><b class="t">Note</b>Five wrong passwords from one address lock that address out for 15 minutes.</div>
 <nav class="pn" aria-label="Previous and next"><a href="install.html"><small>← Previous</small><span>Install the server</span></a><a href="add-a-receipt.html"><small>Next →</small><span>Add a receipt</span></a></nav></article>

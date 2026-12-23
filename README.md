@@ -27,6 +27,8 @@ Built for Dutch receipts (Albert Heijn, Dirk and similar). Nothing leaves your s
 
 ## Quick start
 
+To run the published images with one Docker Compose file, follow the [install guide](https://shop.casprine.com/guide/install.html). To build from source:
+
 Needs Docker with about 4 GB of memory to spare.
 
 ```bash
