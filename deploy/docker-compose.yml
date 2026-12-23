@@ -84,6 +84,9 @@ services:
         OCR_ENGINE: ppocrv5
     restart: unless-stopped
     mem_limit: 3g
+    environment:
+      <<: *telemetry-env
+      OTEL_SERVICE_NAME: shop-ocr
     logging: *logging
 
   # Nightly snapshot of the database + image mirror into a folder.

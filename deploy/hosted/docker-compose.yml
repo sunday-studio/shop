@@ -152,6 +152,9 @@ services:
     mem_limit: ${OCR_MEM_LIMIT:-3g}
     memswap_limit: ${OCR_MEM_LIMIT:-3g}      # no swap for OCR: it should be killed and restarted, not thrash the disk
     # The image carries its own HEALTHCHECK (curl /healthz, 120 s start period).
+    environment:
+      <<: *telemetry-env
+      OTEL_SERVICE_NAME: shop-ocr
     logging: *logging
 
   # One-shot: the backup volume is created root-owned, the API image runs as uid 65532.

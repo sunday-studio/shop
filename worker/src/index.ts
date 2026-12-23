@@ -1,4 +1,6 @@
 import { Hono } from "hono";
+import { routeTrace, traceparent } from "./telemetry-http";
+import { logError } from "./telemetry";
 import { ApiError, problem } from "./http";
 import { CALLER_HEADERS } from "./household";
 import { registerPublic } from "./gateway/public";
@@ -12,10 +14,12 @@ const app = new Hono<GEnv>();
 app.onError((err) => {
   if (err instanceof ApiError) return problem(err);
   console.error("gateway error", err);
+  logError("gateway error");
   return problem(new ApiError(500, "internal error"));
 });
 app.notFound(() => problem(new ApiError(404, "not found")));
 
+app.use("*", routeTrace);
 registerPublic(app);
 
 /** Everything else under /v1 needs a device token; the request then runs inside the caller's household. */
@@ -34,6 +38,8 @@ app.all("/v1/*", async (c) => {
 
   const headers = new Headers(c.req.raw.headers);
   for (const h of CALLER_HEADERS) headers.delete(h);
+  const trace = traceparent();
+  if (trace) headers.set("traceparent", trace);
   headers.set("x-shop-household", row.household_id);
   headers.set("x-shop-account", row.account_id);
   headers.set("x-shop-device", String(row.device_id));

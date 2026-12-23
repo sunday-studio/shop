@@ -1,6 +1,7 @@
 import type { Household } from "./household";
+import type { TelemetryEnv } from "./telemetry";
 
-export interface Env {
+export interface Env extends TelemetryEnv {
   HOUSEHOLD: DurableObjectNamespace<Household>;
   DB: D1Database;
   IMAGES: R2Bucket;

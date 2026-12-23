@@ -5,11 +5,13 @@ import type { Household } from "./household";
 import type { Db } from "./db";
 import { now, ts } from "./db";
 import type { Env } from "./env";
+import { KIND, logError, withTrace } from "./telemetry";
 import { handlers, PermanentError } from "./receipts/registry";
 import { requantifyOnce } from "./receipts/service"; // also registers the receipt job handlers
 
 /** `env` and `ctx` are protected on the DO class; the household handle exposes them at runtime (TODO: make them public in household.ts). */
 export const hEnv = (h: Household): Env => (h as unknown as { env: Env }).env;
+const hState = (h: Household): DurableObjectState => (h as unknown as { ctx: DurableObjectState }).ctx;
 export const hStorage = (h: Household): DurableObjectStorage => (h as unknown as { ctx: DurableObjectState }).ctx.storage;
 
 export const MAX_ATTEMPTS = 3;
@@ -59,7 +61,21 @@ export async function runOne(h: Household): Promise<boolean> {
   let err: unknown = null;
   if (!handler) err = new PermanentError(`no handler for job kind "${job.kind}"`);
   else {
-    try { payload = JSON.parse(job.payload); await handler.run(h, payload); } catch (e) { err = e; }
+    const attrs = { "shop.job.kind": job.kind, "shop.job.attempt": job.attempts };
+    const waitUntil = (p: Promise<unknown>) => hState(h).waitUntil(p);
+    try {
+      payload = JSON.parse(job.payload);
+      await withTrace(hEnv(h), { name: `job ${job.kind}`, attrs, kind: KIND.internal, waitUntil }, async (s) => {
+        try {
+          await handler.run(h, payload);
+          s.attrs["shop.outcome"] = "ok";
+        } catch (e) {
+          s.attrs["shop.outcome"] = "error";
+          logError("job attempt failed");
+          throw e;
+        }
+      });
+    } catch (e) { err = e; }
   }
   const permanent = !!err && (err as { permanent?: boolean }).permanent === true;
   if (err === null) {

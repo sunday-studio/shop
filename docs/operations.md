@@ -226,6 +226,18 @@ OTEL_EXPORTER_OTLP_HEADERS=authorization=Basic%20...   # optional; secrets stay 
 
 Then restart the API. Shop sends traces, metrics and (with `SHOP_TELEMETRY_LOGS=on`) logs there; nothing else is started.
 
+### The OCR service, the Worker and the iPhone app
+
+The same switch and the same rules apply: nothing is sent until it is on and has an address, and no receipt text, names, ids or addresses are attached. They support a smaller set of settings than the server.
+
+| Part | Service name | How to switch it on | What it sends |
+| --- | --- | --- | --- |
+| OCR service | `shop-ocr` | Nothing extra in Docker: it reads the telemetry variables in `deploy/.env`. | A span per scan with decode and text-reading steps, a duration metric, and (logs on) "ocr done" or "ocr failed". HTTP or gRPC. |
+| Cloudflare Worker (`worker/`) | `shop-worker` | `SHOP_TELEMETRY=on` and `OTEL_EXPORTER_OTLP_ENDPOINT` as Worker variables; `OTEL_EXPORTER_OTLP_HEADERS` with `wrangler secret put`. Also `SHOP_TELEMETRY_SAMPLE`, `SHOP_TELEMETRY_LOGS`. | Spans for requests, jobs and calls to the OCR service, duration metrics, and fixed error logs. HTTP with JSON only. Workers only advance the clock while waiting on input or output, so durations leave out processing time. |
+| iPhone app | `shop-ios` | `SHOP_OTLP_ENDPOINT` in `ios/Shop/Config/Local.xcconfig` (write `http:/$()/192.168.1.20:4318`), then build. Also `SHOP_OTLP_SAMPLE`, `SHOP_OTLP_LOGS`. No headers, so point it at a collector on your network. | A span and a duration metric per server call, and (logs on) "request failed". HTTP with JSON only. iOS blocks plain `http` to addresses outside your network. |
+
+A trace starts in the app and continues in the server and the OCR service. A receipt is processed in a background job, which has its own trace from the server into the OCR service, separate from the upload.
+
 ### Turn it off
 
 Remove `SHOP_TELEMETRY` (or set `SHOP_TELEMETRY=off`, or `OTEL_SDK_DISABLED=true`) and restart the API: `docker compose -f deploy/docker-compose.yml up -d --remove-orphans`. The data already sent stays in your backend.

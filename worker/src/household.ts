@@ -6,6 +6,8 @@ import { ApiError, problem } from "./http";
 import { migrations } from "./generated/migrations";
 import { registerAll } from "./routes";
 import { installHooks } from "./integration";
+import { routeTrace } from "./telemetry-http";
+import { logError } from "./telemetry";
 
 export type HEnv = { Variables: { caller: Caller } };
 
@@ -22,9 +24,11 @@ export class Household extends DurableObject<Env> {
     this.app.onError((err) => {
       if (err instanceof ApiError) return problem(err);
       console.error("household error", err);
+      logError("household error");
       return problem(new ApiError(500, "internal error"));
     });
     this.app.notFound(() => problem(new ApiError(404, "not found")));
+    this.app.use("*", routeTrace);
     this.app.use("*", async (c, next) => {
       c.set("caller", callerFrom(c.req.raw));
       await next();
@@ -51,7 +55,7 @@ export class Household extends DurableObject<Env> {
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     if (request.method === "POST" && url.pathname === "/__internal/wipe") return this.wipe(request.headers.get("x-shop-household") ?? "");
-    return this.app.fetch(request, this.env);
+    return this.app.fetch(request, this.env, this.ctx as unknown as ExecutionContext);
   }
 
   /** Erase this household: every R2 object under its prefix, then the SQLite database. Called only by the gateway. */
