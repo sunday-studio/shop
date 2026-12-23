@@ -610,10 +610,12 @@ func TestMigrationBackfillsExistingList(t *testing.T) {
 	if err := store.MigrateTo(ctx, conn, 17); err != nil {
 		t.Fatal(err)
 	}
+	// Recent, or reading changes below prunes it as older than TombstoneTTL.
+	recent := store.TS(time.Now().Add(-24 * time.Hour))
 	for _, q := range []string{
 		`INSERT INTO shopping_list_items (id, text, created_at, updated_at) VALUES (1, 'melk', '2026-10-01T10:00:00Z', '2026-10-03T10:00:00Z')`,
 		`INSERT INTO shopping_list_items (id, text, created_at, updated_at) VALUES (2, 'brood', '2026-10-01T11:00:00Z', '2026-10-02T10:00:00Z')`,
-		`INSERT INTO shopping_list_deletions (item_id, deleted_at) VALUES (7, '2026-10-05T10:00:00Z')`,
+		`INSERT INTO shopping_list_deletions (item_id, deleted_at) VALUES (7, '` + recent + `')`,
 		`INSERT INTO shopping_list_client_ids (client_id, item_id, created_at) VALUES ('c1', 1, 't')`,
 	} {
 		if _, err := conn.Exec(q); err != nil {
