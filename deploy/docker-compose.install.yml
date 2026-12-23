@@ -9,7 +9,7 @@
 # BACKUP_KEEP_DAYS, LOGO_DEV_TOKEN, SHOP_TELEMETRY, OTEL_EXPORTER_OTLP_ENDPOINT, ...).
 # The server speaks plain HTTP: keep it on your home network or behind a VPN.
 
-name: shop
+# No `name:` on purpose: the project takes the folder's name ("shop" if you follow the steps above).
 
 x-common: &common
   restart: unless-stopped
